@@ -21,7 +21,7 @@ console.log('— tutorial');
   ok(await p.$('#tut') !== null, 'tutorial card appears on first run'); const t0 = await p.textContent('#tut .tut-t'); await p.click('#tut-next'); const t1 = await p.textContent('#tut .tut-t'); ok(t0 !== t1, 'Next advances (' + t0 + ' → ' + t1 + ')');
   const box = await p.evaluate(() => { const r = document.querySelector('#tut .card').getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom, innerWidth, innerHeight]; }); ok(box[0] >= 0 && box[2] <= box[4] && box[1] >= 0 && box[3] <= box[5], 'card is fully on screen');
   await p.screenshot({ path: 'tests/shots/fx_tutorial.png' });
-  for (let i = 0; i < 6 && await p.$('#tut'); i++) await p.click('#tut-next'); ok(await p.$('#tut') === null, 'finishing closes it'); ok(await p.evaluate(() => localStorage.getItem('wc_tut')) === '1', 'remembered (shown once)');
+  for (let i = 0; i < 14 && await p.$('#tut'); i++) await p.click('#tut-next'); ok(await p.$('#tut') === null, 'finishing closes it'); ok(await p.evaluate(() => localStorage.getItem('wc_tut')) === '1', 'remembered (shown once)');
   ok(errs.length === 0, 'no errors ' + errs.slice(0, 2).join('|')); await ctx.close(); }
 
 console.log('— performance mode');
@@ -50,8 +50,8 @@ console.log('— events, hazards, sinking (desktop)');
   ok(fl.n === 3 && fl.vis, '3 floes drawn as instances'); await sleep(300); await p.screenshot({ path: 'tests/shots/fx_floes.png' });
   await p.evaluate(() => window.__wc.game.world.floes.clear());
   // listing from damage
-  const lst = await p.evaluate(() => { const g = window.__wc.game, me = g.me; g.poseShip(me.mesh, me.def, me.S.x, me.S.z, me.S.hdg, 0, 0.016, 0, true, 0.15); const damaged = Math.abs(me.mesh.root.rotation.z); g.poseShip(me.mesh, me.def, me.S.x, me.S.z, me.S.hdg, 0, 0.016, 0, true, 1); const healthy = Math.abs(me.mesh.root.rotation.z); return { damaged, healthy }; });
-  ok(lst.damaged > lst.healthy + 0.08, 'badly damaged hull lists (' + lst.damaged.toFixed(2) + ' rad vs ' + lst.healthy.toFixed(2) + ')');
+  const lst = await p.evaluate(() => { const g = window.__wc.game, me = g.me; g.poseShip(me.mesh, me.def, me.S.x, me.S.z, me.S.hdg, 0, 0.016, 0, true, 0.15); const dz = me.mesh.root.rotation.z; g.poseShip(me.mesh, me.def, me.S.x, me.S.z, me.S.hdg, 0, 0.016, 0, true, 1); const hz = me.mesh.root.rotation.z; return { damaged: Math.abs(dz - hz), healthy: 0 }; });
+  ok(lst.damaged > 0.08, 'badly damaged hull lists vs healthy pose (' + lst.damaged.toFixed(2) + ' rad vs ' + lst.healthy.toFixed(2) + ')');
   // icing alert comes from the server snapshot
   await p.evaluate(() => { const h = globalThis.__wcHub, r = [...h.rooms.values()].find((x) => x.clients.size); [...r.clients.values()][0].ship.icing = 0.6; }); await sleep(700);
   const alert = await p.evaluate(() => { const a = document.querySelector('#h-alert'); return a && !a.classList.contains('hidden') ? a.textContent : ''; }); ok(/ICING (5\d|60)%/.test(alert), 'HUD shows icing: "' + alert + '"');

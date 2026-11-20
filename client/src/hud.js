@@ -1,5 +1,5 @@
 // Battle HUD: DOM overlay + radar / sonar / minimap / fullscreen tactical map canvases.
-import { WEAPONS, SHIP_BY_ID, CATEGORIES } from '../../shared/data.js';
+import { WEAPONS, SHIP_BY_ID, CATEGORIES, MISSION_BY_ID, MISSION_KINDS, MISSION_HOW } from '../../shared/data.js';
 import { DEF_BY_ID } from '../../shared/ai_defs.js';
 import { ISLANDS, REGIONS, TERRITORIES, WORLD } from '../../shared/world.js';
 
@@ -21,7 +21,7 @@ export const HUD_HTML = `
   <div id="h-comps"><span class="comp" id="c-eng">ENG</span><span class="comp" id="c-wpn">WPN</span><span class="comp" id="c-rad">RDR</span><span class="comp hidden" id="c-dep"></span></div>
 </div>
 <div id="h-weap" class="hp"></div>
-<div id="h-radar" class="hp"><canvas id="cv-radar" width="420" height="420"></canvas></div>
+<div id="h-radar" class="hp"><canvas id="cv-radar" width="420" height="420"></canvas><button id="mm-in" class="mmz">＋</button><button id="mm-out" class="mmz">－</button></div>
 <div id="h-mini" class="hp"><canvas id="cv-mini" width="300" height="300"></canvas></div>
 <div id="h-walkie" class="hidden">
   <div class="ant"></div>
@@ -48,7 +48,7 @@ export class Hud {
     root.innerHTML = HUD_HTML; this.root = root; this.q = (s) => root.querySelector(s);
     this.radarCv = this.q('#cv-radar'); this.miniCv = this.q('#cv-mini'); this.rctx = this.radarCv.getContext('2d'); this.mctx = this.miniCv.getContext('2d');
     this.feedEl = this.q('#h-feed'); this.chatLog = this.q('#h-chatlog'); this.lastWeap = ''; this.lastUi = 0;
-    this.radarOn = true; this.ping = []; this.trail = new Map();
+    this.radarOn = true; this.ping = []; this.trail = new Map(); this.mmRange = 1600; const zr = (f) => (e) => { e.stopPropagation(); e.preventDefault?.(); this.mmRange = Math.max(500, Math.min(5000, this.mmRange * f)); }; for (const [id, f] of [['#mm-in', 0.7], ['#mm-out', 1.4]]) { const b = this.q(id); b.onclick = zr(f); b.ontouchstart = (e) => { zr(f)(e); }; }
   }
   chat(m) {
     const d = document.createElement('div'); const col = { global: '#cfe8ff', alliance: '#7dffa1', fleet: '#ffd86b', sys: '#ffb866' }[m.ch] || '#fff';
@@ -78,34 +78,69 @@ export class Hud {
     const tg = this.q('#h-target'); if (lockT) { tg.classList.remove('hidden'); const d = DEF_BY_ID[lockT.k]; tg.innerHTML = `<b class="tr">◎ LOCKED</b> ${lockT.n || 'Unknown'}<br><span class="dim sm">${d ? (CATEGORIES[d.cat] || '') : ''} · ${lockT.d} m</span><div class="bar r" style="margin-top:3px"><i style="width:${lockT.hp * 100}%"></i></div>`; } else tg.classList.add('hidden');
     this.q('#h-cross').classList.toggle('lock', !!lockT);
     // mission
-    const mm = this.q('#h-mission'); if (mission) { mm.classList.remove('hidden'); const wp0 = mission.wps.find((w) => !w[2]); let dir = ''; if (wp0) { const dx = wp0[0] - you.x, dz = wp0[1] - you.z, dist = Math.hypot(dx, dz); const brg = (Math.atan2(dx, -dz) * 180 / Math.PI + 360) % 360; dir = `<br><span class="tg">➤ ${(dist / 1000).toFixed(2)} km · BRG ${String(Math.round(brg)).padStart(3, '0')}°</span>`; }
-      const mins = Math.floor(mission.tl / 60), secs = String(mission.tl % 60).padStart(2, '0'); mm.innerHTML = `<b class="ta">${mission.title}</b><br>${mission.obj}<br><span class="tg">${mission.p}/${mission.n}</span> · <span class="dim">${mins}:${secs}</span>${dir}<br><button class="sm dng pe" id="b-abort" style="margin-top:3px">ABANDON</button>`; } else mm.classList.add('hidden');
+    const mm = this.q('#h-mission'); if (mission) { mm.classList.remove('hidden'); const md = MISSION_BY_ID[mission.id], kd = MISSION_KINDS[md?.kind] || {};
+      const wp0 = mission.wps.find((w) => !w[2]); let dir = '';
+      if (wp0) { const dx = wp0[0] - you.x, dz = wp0[1] - you.z, dist = Math.hypot(dx, dz); const brg = (Math.atan2(dx, -dz) * 180 / Math.PI + 360) % 360; let rel = ((brg - hdgDeg + 540) % 360) - 180; const side = Math.abs(rel) < 12 ? 'straight ahead' : rel > 0 ? `turn right ${Math.round(Math.abs(rel))}°` : `turn left ${Math.round(Math.abs(rel))}°`;
+        dir = `<div class="mgo">➤ <b>${dist >= 1000 ? (dist / 1000).toFixed(1) + ' km' : Math.round(dist) + ' m'}</b> · ${side}</div>`; }
+      const mins = Math.floor(mission.tl / 60), secs = String(mission.tl % 60).padStart(2, '0'); const pc = Math.min(100, (mission.p / Math.max(1, mission.n)) * 100);
+      const sig = mission.id + mins + secs + mission.p + dir; if (sig !== this._msig) { this._msig = sig;
+        mm.innerHTML = `<div class="mh"><span>${kd.icon || '🎯'}</span><b>${mission.title}</b><em>${mins}:${secs}</em></div><div class="mo"><small>OBJECTIVE</small> ${mission.obj}</div><div class="mb"><i style="width:${pc}%"></i><span>${mission.p} / ${mission.n}</span></div>${dir}<div class="mhow">${MISSION_HOW[md?.kind] || ''}</div><button class="sm dng pe" id="b-abort">ABANDON</button>`; } } else mm.classList.add('hidden');
     // fps
     const f = this.q('#h-fps'); f.classList.toggle('hidden', !S.showFps); if (S.showFps) f.textContent = `${fps} fps · ${S.ping} ms`;
   }
   // ---------------------------------------------------------------- radar (heading-up). Contacts are ONLY those the server says we detect.
+  // Cached irregular coastline for an island (deterministic from its seed) so the minimap shows real terrain shapes.
+  shore(i) {
+    this._shore = this._shore || new Map(); let pts = this._shore.get(i.id); if (pts) return pts; pts = []; let st = (i.seed * 2654435761) >>> 0; const rnd = () => { st = (st * 1664525 + 1013904223) >>> 0; return st / 4294967296; };
+    const N = 22, ph = [rnd() * 6.28, rnd() * 6.28, rnd() * 6.28]; for (let k = 0; k < N; k++) { const a = (k / N) * Math.PI * 2; const n = 0.82 + 0.14 * Math.sin(a * 2 + ph[0]) + 0.1 * Math.sin(a * 3 + ph[1]) + 0.06 * Math.sin(a * 5 + ph[2]) + (rnd() - 0.5) * 0.08; pts.push([Math.cos(a) * i.r * n, Math.sin(a) * i.r * n]); }
+    this._shore.set(i.id, pts); return pts;
+  }
+  pathShore(g, i, scale = 1) { const p = this.shore(i); g.beginPath(); for (let k = 0; k <= p.length; k++) { const a = p[k % p.length], b = p[(k + 1) % p.length]; const mx = (a[0] + b[0]) / 2 * scale, mz = (a[1] + b[1]) / 2 * scale; if (k === 0) g.moveTo(mx, mz); else g.quadraticCurveTo(a[0] * scale, a[1] * scale, mx, mz); } g.closePath(); }
+  // PUBG-style minimap: heading-up local chart with terrain, grid, zones, contacts, objective; sensor range ring + sweep on top.
   drawRadar(S, t) {
-    const cv = this.radarCv, g = this.rctx, W = cv.width, c = W / 2, R = c - 6; const { you, def, ents, range, mission } = S; g.clearRect(0, 0, W, W);
-    const bg = g.createRadialGradient(c, c, 0, c, c, R); bg.addColorStop(0, 'rgba(6,40,24,.92)'); bg.addColorStop(1, 'rgba(2,16,12,.95)'); g.fillStyle = bg; g.beginPath(); g.arc(c, c, R + 4, 0, 7); g.fill();
-    g.strokeStyle = 'rgba(47,212,122,.35)'; g.lineWidth = 1.5; for (let i = 1; i <= 3; i++) { g.beginPath(); g.arc(c, c, (R * i) / 3, 0, 7); g.stroke(); }
-    g.beginPath(); g.moveTo(c, c - R); g.lineTo(c, c + R); g.moveTo(c - R, c); g.lineTo(c + R, c); g.stroke();
-    const sweep = (t * 1.5) % (Math.PI * 2); for (let i = 0; i < 36; i++) { const a = sweep - i * 0.035; g.strokeStyle = `rgba(47,255,140,${0.5 * (1 - i / 36)})`; g.lineWidth = 3; g.beginPath(); g.moveTo(c, c); g.arc(c, c, R, a - Math.PI / 2 - 0.04, a - Math.PI / 2, false); g.stroke(); }
-    g.font = 'bold 20px Rajdhani,sans-serif'; g.fillStyle = '#6dffb0'; g.textAlign = 'center'; const h = you.h; const cardinal = [['N', 0], ['E', Math.PI / 2], ['S', Math.PI], ['W', -Math.PI / 2]]; for (const [l, a] of cardinal) { const aa = a - h; g.fillText(l, c + Math.sin(aa) * (R - 12), c - Math.cos(aa) * (R - 12) + 6); }
-    g.font = '16px Rajdhani'; g.fillStyle = 'rgba(180,255,210,.7)'; g.fillText(`${(range / 3 / 1000).toFixed(1)}`, c + 4, c - R / 3 + 14); g.fillText(`${(range * 2 / 3 / 1000).toFixed(1)}`, c + 4, c - R * 2 / 3 + 14); g.fillText(`${(range / 1000).toFixed(1)} km`, c + 28, c - R + 28);
-    const toR = (x, z) => { const dx = x - you.x, dz = z - you.z; const fx = Math.sin(h), fz = -Math.cos(h); return [dx * fz * -1 * -1 + 0, 0]; };
+    const cv = this.radarCv, g = this.rctx, W = cv.width, c = W / 2, R = c - 6; const { you, def, ents, mission } = S; g.clearRect(0, 0, W, W);
+    const range = this.mmRange || 1600, k = R / range, h = you.h; const sensor = S.range;
+    g.save(); g.beginPath(); g.arc(c, c, R + 4, 0, 7); g.clip();
+    const bg = g.createRadialGradient(c, c, 0, c, c, R); bg.addColorStop(0, '#0d4a63'); bg.addColorStop(1, '#073046'); g.fillStyle = bg; g.fillRect(0, 0, W, W);
+    // world layer (rotated so the ship's heading points up)
+    g.save(); g.translate(c, c); g.rotate(-h); g.scale(k, k); g.translate(-you.x, -you.z);
+    for (const r of REGIONS) { g.fillStyle = r.color + '30'; g.beginPath(); g.arc(r.x, r.z, r.r, 0, 7); g.fill(); }
+    g.strokeStyle = 'rgba(160,210,230,.13)'; g.lineWidth = 1 / k; const gs = 500, x0 = Math.floor((you.x - range * 1.5) / gs) * gs, z0 = Math.floor((you.z - range * 1.5) / gs) * gs;
+    g.beginPath(); for (let x = x0; x < you.x + range * 1.5; x += gs) { g.moveTo(x, you.z - range * 1.5); g.lineTo(x, you.z + range * 1.5); } for (let z = z0; z < you.z + range * 1.5; z += gs) { g.moveTo(you.x - range * 1.5, z); g.lineTo(you.x + range * 1.5, z); } g.stroke();
+    for (const i of ISLANDS) {
+      if (Math.hypot(i.x - you.x, i.z - you.z) > range * 1.6 + i.r) continue;
+      g.save(); g.translate(i.x, i.z);
+      if (i.kind === 'oil') { g.fillStyle = '#9aa'; g.fillRect(-i.r, -i.r, i.r * 2, i.r * 2); g.restore(); continue; }
+      g.fillStyle = i.ice ? 'rgba(210,240,255,.18)' : 'rgba(60,170,170,.28)'; this.pathShore(g, i, 1.3); g.fill();             // shallows
+      g.fillStyle = i.kind === 'berg' ? '#e6f4ff' : i.ice ? '#d8ecf8' : '#c9b57a'; this.pathShore(g, i, 1.0); g.fill();       // beach
+      g.fillStyle = KIND_COL[i.kind] || '#5b8a4a'; this.pathShore(g, i, 0.78); g.fill();                                      // land
+      if (i.h > 60) { g.fillStyle = 'rgba(0,0,0,.22)'; this.pathShore(g, i, 0.42); g.fill(); g.fillStyle = i.ice ? '#fff' : 'rgba(210,205,190,.7)'; this.pathShore(g, i, 0.2); g.fill(); }
+      if (i.safe) { g.strokeStyle = 'rgba(80,255,160,.55)'; g.lineWidth = 2 / k; g.setLineDash([10 / k, 8 / k]); g.beginPath(); g.arc(0, 0, i.safe, 0, 7); g.stroke(); g.setLineDash([]); }
+      g.restore();
+    }
+    for (const T of TERRITORIES) { g.strokeStyle = 'rgba(255,200,60,.6)'; g.lineWidth = 2 / k; g.beginPath(); g.arc(T.x, T.z, T.r, 0, 7); g.stroke(); }
+    g.restore();
     const proj = (x, z) => { const dx = x - you.x, dz = z - you.z, f = [Math.sin(h), -Math.cos(h)], r = [Math.cos(h), Math.sin(h)]; return [dx * r[0] + dz * r[1], dx * f[0] + dz * f[1]]; }; // [right, forward]
-    // terrain returns (static knowledge): coastlines near us
-    g.fillStyle = 'rgba(120,150,110,.45)'; for (const i of ISLANDS) { const [rx, fy] = proj(i.x, i.z); const d = Math.hypot(rx, fy); if (d > range + i.r) continue; const k = R / range; g.beginPath(); g.arc(c + rx * k, c - fy * k, Math.max(1.5, i.r * 0.85 * k), 0, 7); g.fill(); }
-    for (const e of ents) { const [rx, fy] = proj(e.x, e.z); const d = Math.hypot(rx, fy); if (d > range) continue; const k = R / range, px = c + rx * k, py = c - fy * k; const ang = (Math.atan2(rx, fy) + Math.PI * 2) % (Math.PI * 2); let diff = (sweep - ang + Math.PI * 4) % (Math.PI * 2); const bright = 1 - Math.min(1, diff / 6.28) * 0.65;
-      g.globalAlpha = e.a ? 0.35 : bright; g.fillStyle = REL[e.r] || '#ffd84a'; const sz = e.r === 'u' ? 6 : 7;
-      if (e.d > 4) { g.strokeStyle = g.fillStyle; g.lineWidth = 2; g.strokeRect(px - sz / 2, py - sz / 2, sz, sz); } else { g.beginPath(); g.arc(px, py, sz / 2, 0, 7); g.fill(); }
-      if (e.r !== 'u') { const eh = e.h - h; g.strokeStyle = g.fillStyle; g.lineWidth = 2; g.beginPath(); g.moveTo(px, py); g.lineTo(px + Math.sin(eh) * 13, py - Math.cos(eh) * 13); g.stroke(); }
-      g.globalAlpha = 1; if (S.lockId === e.id) { g.strokeStyle = '#ff4d4d'; g.lineWidth = 2.5; g.strokeRect(px - 10, py - 10, 20, 20); } }
-    if (mission) for (const w of mission.wps) { if (w[2]) continue; const [rx, fy] = proj(w[0], w[1]); const k = R / range; let px = rx * k, py = -fy * k; const d = Math.hypot(px, py); if (d > R - 8) { px *= (R - 8) / d; py *= (R - 8) / d; } g.fillStyle = '#2fd47a'; g.save(); g.translate(c + px, c + py); g.rotate(Math.PI / 4); g.fillRect(-5, -5, 10, 10); g.restore(); }
-    for (const p of this.ping) { const age = (t - p.t); if (age > 3) continue; const [rx, fy] = proj(p.x, p.z); const k = R / range; g.strokeStyle = `rgba(120,200,255,${1 - age / 3})`; g.lineWidth = 2; g.beginPath(); g.arc(c + rx * k, c - fy * k, age * 140 * k, 0, 7); g.stroke(); }
-    if (def.sub && you.sonarRange) { g.strokeStyle = 'rgba(80,180,255,.4)'; g.setLineDash([6, 6]); g.beginPath(); g.arc(c, c, Math.min(R, you.sonarRange * R / range), 0, 7); g.stroke(); g.setLineDash([]); }
-    g.fillStyle = '#fff'; g.beginPath(); g.moveTo(c, c - 9); g.lineTo(c + 6, c + 7); g.lineTo(c - 6, c + 7); g.closePath(); g.fill();
-    g.strokeStyle = 'rgba(47,212,122,.8)'; g.lineWidth = 3; g.beginPath(); g.arc(c, c, R + 2, 0, 7); g.stroke();
+    // sensor range ring + sweep
+    g.strokeStyle = 'rgba(47,255,140,.5)'; g.lineWidth = 2; g.setLineDash([8, 6]); g.beginPath(); g.arc(c, c, Math.min(R, sensor * k), 0, 7); g.stroke(); g.setLineDash([]);
+    const sweep = (t * 1.5) % (Math.PI * 2); for (let i = 0; i < 28; i++) { const a = sweep - i * 0.035; g.strokeStyle = `rgba(47,255,140,${0.22 * (1 - i / 28)})`; g.lineWidth = 3; g.beginPath(); g.moveTo(c, c); g.arc(c, c, Math.min(R, sensor * k), a - Math.PI / 2 - 0.04, a - Math.PI / 2, false); g.stroke(); }
+    // heading cone
+    g.fillStyle = 'rgba(255,255,255,.10)'; g.beginPath(); g.moveTo(c, c); g.arc(c, c, R, -Math.PI / 2 - 0.55, -Math.PI / 2 + 0.55); g.closePath(); g.fill();
+    g.font = 'bold 22px Rajdhani,sans-serif'; g.textAlign = 'center'; for (const [l, a] of [['N', 0], ['E', Math.PI / 2], ['S', Math.PI], ['W', -Math.PI / 2]]) { const aa = a - h; g.fillStyle = l === 'N' ? '#ff6b6b' : '#d6f3ff'; g.fillText(l, c + Math.sin(aa) * (R - 14), c - Math.cos(aa) * (R - 14) + 7); }
+    g.font = '17px Rajdhani'; g.fillStyle = 'rgba(220,245,255,.85)'; g.textAlign = 'left'; g.fillText(`${(range / 1000).toFixed(1)} km`, 14, W - 14);
+    // contacts
+    for (const e of ents) { const [rx, fy] = proj(e.x, e.z); const d = Math.hypot(rx, fy); let px = c + rx * k, py = c - fy * k; const edge = d * k > R - 10; if (edge) { px = c + rx * k * (R - 10) / (d * k); py = c - fy * k * (R - 10) / (d * k); }
+      g.globalAlpha = e.a ? 0.35 : 1; g.fillStyle = REL[e.r] || '#ffd84a'; const sz = edge ? 5 : e.r === 'u' ? 7 : 9;
+      g.strokeStyle = '#000'; g.lineWidth = 2;
+      if (e.d > 4) { g.strokeRect(px - sz / 2, py - sz / 2, sz, sz); g.fillRect(px - sz / 2 + 1, py - sz / 2 + 1, sz - 2, sz - 2); } else { g.beginPath(); g.arc(px, py, sz / 2, 0, 7); g.stroke(); g.fill(); }
+      if (e.r !== 'u' && !edge) { const eh = e.h - h; g.strokeStyle = g.fillStyle; g.lineWidth = 2.5; g.beginPath(); g.moveTo(px, py); g.lineTo(px + Math.sin(eh) * 15, py - Math.cos(eh) * 15); g.stroke(); }
+      g.globalAlpha = 1; if (S.lockId === e.id) { g.strokeStyle = '#ff4d4d'; g.lineWidth = 3; g.strokeRect(px - 11, py - 11, 22, 22); } }
+    if (mission) for (const w of mission.wps) { if (w[2]) continue; const [rx, fy] = proj(w[0], w[1]); let px = rx * k, py = -fy * k; const d = Math.hypot(px, py); if (d > R - 12) { px *= (R - 12) / d; py *= (R - 12) / d; } g.fillStyle = '#2fd47a'; g.strokeStyle = '#000'; g.lineWidth = 2; g.save(); g.translate(c + px, c + py); g.rotate(Math.PI / 4); g.fillRect(-7, -7, 14, 14); g.strokeRect(-7, -7, 14, 14); g.restore(); }
+    for (const p of this.ping) { const age = (t - p.t); if (age > 3) continue; const [rx, fy] = proj(p.x, p.z); g.strokeStyle = `rgba(120,200,255,${1 - age / 3})`; g.lineWidth = 2; g.beginPath(); g.arc(c + rx * k, c - fy * k, age * 140 * k, 0, 7); g.stroke(); }
+    if (def.sub && you.sonarRange) { g.strokeStyle = 'rgba(80,180,255,.55)'; g.setLineDash([6, 6]); g.beginPath(); g.arc(c, c, Math.min(R, you.sonarRange * k), 0, 7); g.stroke(); g.setLineDash([]); }
+    g.restore();
+    g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.moveTo(c, c - 11); g.lineTo(c + 8, c + 9); g.lineTo(c, c + 4); g.lineTo(c - 8, c + 9); g.closePath(); g.fill(); g.stroke();
+    g.strokeStyle = 'rgba(120,220,255,.9)'; g.lineWidth = 4; g.beginPath(); g.arc(c, c, R + 2, 0, 7); g.stroke();
   }
   drawMini(S) { // north-up static chart with zones
     const cv = this.miniCv, g = this.mctx, W = cv.width; const k = W / (WORLD.half * 2); const X = (x) => (x + WORLD.half) * k, Z = (z) => (z + WORLD.half) * k;

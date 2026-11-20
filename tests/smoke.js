@@ -114,8 +114,9 @@ try {
   r = await api('/leaderboard?type=kills'); ok(Array.isArray(r.j) && r.j.length >= 3, 'player leaderboard');
 
   console.log('— disconnect recovery');
-  for (let i = 0; i < 420; i++) { ca.send({ t: 'in', seq: 200 + i, thr: 1, rud: 0, aim: [0, 0], fire: false, sel: 0, boost: true }); await sleep(100); }
-  ok(!ca.snap.you.safe, 'ship has left the safe zone (' + Math.round(ca.snap.you.x) + ',' + Math.round(ca.snap.you.z) + ')');
+  // steer away from the spawn island (ships are much faster now, so a blind run can end up pinned against its shore)
+  for (let i = 0; i < 420; i++) { const y = ca.snap.you; let d = Math.atan2(y.x, -(y.z - 2350)) - y.h; d = Math.atan2(Math.sin(d), Math.cos(d)); ca.send({ t: 'in', seq: 200 + i, thr: 1, rud: Math.max(-1, Math.min(1, d * 2)), aim: [0, 0], fire: false, sel: 0, boost: true }); await sleep(100); if (i > 20 && !ca.snap.you.safe) break; }
+  await sleep(300); ok(!ca.snap.you.safe, 'ship has left the safe zone (' + Math.round(ca.snap.you.x) + ',' + Math.round(ca.snap.you.z) + ')');
   ca.ws.close(); await sleep(400);
   const ca2 = client(A); await ca2.ready; const rec = await ca2.wait((m) => m.t === 'welcome' && m.recovered); ok(!!rec, 'reconnect reattaches to the same ship');
   ca2.send({ t: 'leave' }); await sleep(200);

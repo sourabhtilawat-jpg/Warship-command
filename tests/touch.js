@@ -8,7 +8,7 @@ try {
   await p.goto('http://localhost:3196/'); await p.waitForSelector('#pg-solo'); await p.tap('#pg-solo'); await p.waitForSelector('.tabs button[data-m=register]', { timeout: 20000 });
   await p.tap('.tabs button[data-m=register]'); await p.fill('#au-u', 'phoney'); await p.fill('#au-p', 'secret1'); await p.tap('#au-go'); await p.waitForSelector('#dl-go', { timeout: 20000 }); await p.tap('#dl-go'); await p.waitForSelector('.modal', { state: 'detached' }); await p.waitForSelector('#home-play'); await p.locator('#home-play').click({ timeout: 30000 }); await p.tap('#d-go');
   await p.waitForFunction(() => window.__wc?.game?.ready, null, { timeout: 40000 }); await sleep(1500);
-  const vis = await p.evaluate(() => ['joy', 'fire', 'fire2', 'boost', 'brake', 'menu', 'map', 'cam', 'w1'].map((n) => { const e = n === 'joy' ? document.querySelector('#joy') : document.querySelector(`#touch [data-n=${n}]`); if (!e) return [n, 'missing']; const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return [n, r.width > 20 && cs.display !== 'none' && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1]; }));
+  const vis = await p.evaluate(() => ['joy', 'fire', 'scope', 'boost', 'brake', 'menu', 'map', 'cam', 'w1'].map((n) => { const e = n === 'joy' ? document.querySelector('#joy') : document.querySelector(`#touch [data-n=${n}]`); if (!e) return [n, 'missing']; const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return [n, r.width > 20 && cs.display !== 'none' && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1]; }));
   ok(vis.every(([, v]) => v === true), 'all touch buttons visible on screen ' + JSON.stringify(vis.filter(([, v]) => v !== true)));
   await p.screenshot({ path: 'tests/shots/touch_battle.png' });
   const fire = await p.$('#touch [data-n=fire]'); const bb = await fire.boundingBox(); await p.touchscreen.tap(bb.x + bb.width / 2, bb.y + bb.height / 2); ok(true, 'fire button tappable');
@@ -28,7 +28,7 @@ try {
   const n0 = await p.evaluate(() => document.querySelectorAll('#touch .tb').length);
   await p.evaluate(() => { const c = window.__wc.controls; const node = c.touchEl.querySelector('[data-n=horn]'); c.select('horn', node); }); await p.click('#ce-del'); await sleep(200);
   ok(await p.evaluate(() => !document.querySelector('#touch [data-n=horn]') && window.__wc.controls.layout.horn.off === true), 'Delete removes the selected button from the screen');
-  ok(await p.evaluate(() => JSON.parse(localStorage.getItem('wc_touch_layout_v2')).horn.off === true), 'deleted state is saved');
+  ok(await p.evaluate(() => JSON.parse(localStorage.getItem('wc_touch_layout_v3')).horn.off === true), 'deleted state is saved');
   await p.click('#ce-add'); const chips = await p.$$eval('#ce-addlist [data-add]', (a) => a.map((x) => x.dataset.add)); ok(chips.includes('horn') && chips.includes('chat') && chips.includes('zoomIn'), 'Add lists deleted + optional buttons (' + chips.join(',') + ')');
   await p.click('#ce-addlist [data-add=chat]'); await sleep(200); ok(await p.evaluate(() => !!document.querySelector('#touch [data-n=chat]')), 'Add puts a new button (Chat) on screen');
   await p.evaluate(() => window.__wc.controls.addButton('horn')); await sleep(150); ok(await p.evaluate(() => !!document.querySelector('#touch [data-n=horn]')), 'a deleted button can be added back');

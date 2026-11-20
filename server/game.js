@@ -543,11 +543,28 @@ export class Room {
     this.ambientT -= dt; this.bossT -= dt;
     if (this.ambientT > 0) return; this.ambientT = 6;
     const count = (pred) => { let n = 0; for (const s of this.ships.values()) if (s.alive && pred(s)) n++; return n; };
-    const pirates = count((s) => s.team === 'pirate' && !s.missionId);
+    const pirates = count((s) => s.team === 'pirate' && !s.missionId && !s.roam);
     if (pirates < 5 && this.clients.size > 0) {
       const sk = ISLAND_BY_ID.skull; const kinds = ['pirate_skiff', 'pirate_gunboat', 'pirate_gunboat', 'pirate_frigate'];
       const a = Math.random() * 6.28, d = sk.r + rnd(120, 500);
       this.spawnAI(kinds[Math.floor(Math.random() * kinds.length)], 'pirate', sk.x + Math.sin(a) * d, sk.z - Math.cos(a) * d, { patrolR: 900, home: [sk.x, sk.z], aiLevel: 0.55 });
+    }
+    // --- living sea: merchant traffic + friendly patrols near the start bay, and pirate raiders roaming open water
+    if (this.clients.size > 0) {
+      const R = [
+        ['cargo', [[-1000, 1500], [-400, 2100], [600, 2700], [1400, 2500], [600, 1500], [-400, 1200]]],
+        ['tanker', [[-2500, 0], [-2000, -600], [-1200, -1800], [-200, -1500], [-1200, 200]]],
+        ['cargo', [[2300, -1200], [2900, -300], [2600, 700], [1700, 300], [1400, -900]]],
+        ['tanker', [[-300, 2800], [900, 1700], [-300, 900], [-1300, 1700]]],
+      ];
+      const have = count((s) => s.traffic); if (have < R.length + 2) {
+        R.forEach(([k, route], i) => { if (count((s) => s.traffic === 'm' + i)) return; const st = route[0]; const sh = this.spawnAI(k, 'convoy', st[0], st[1], { route: route.map((r) => [...r]), loop: true }); sh.traffic = 'm' + i; sh.name = (k === 'cargo' ? 'Merchant ' : 'Tanker ') + ['Aurora', 'Meridian', 'Kestrel', 'Polaris'][i]; });
+        [['sentinel', [[600, 2000], [-600, 2000], [-400, 2900], [500, 2900]]], ['havoc', [[1200, 1200], [200, 1700], [-1500, 1300], [-200, 600]]]].forEach(([k, route], i) => { if (count((s) => s.traffic === 'p' + i)) return; const sh = this.spawnAI(k, 'convoy', route[0][0], route[0][1], { route: route.map((r) => [...r]), loop: true }); sh.traffic = 'p' + i; sh.name = 'Coast Guard ' + (i + 1); });
+      }
+      if (count((s) => s.team === 'pirate' && s.roam) < 3) {
+        const spots = [[3300, 2400], [-3300, 2300], [2800, 3800], [-2600, 3800]]; const sp = spots[Math.floor(Math.random() * spots.length)];
+        const sh = this.spawnAI(Math.random() < 0.5 ? 'pirate_skiff' : 'pirate_gunboat', 'pirate', sp[0] + rnd(-200, 200), sp[1] + rnd(-200, 200), { patrolR: 900, home: sp, aiLevel: 0.5 }); sh.roam = true;
+      }
     }
     const redoubt = ISLAND_BY_ID.redoubt;
     if (this.clients.size > 0 && count((s) => s.team === 'enemy' && !s.missionId) < 3) {
@@ -566,6 +583,7 @@ export class Room {
   spawnAI(defId, team, x, z, o = {}) {
     const def = DEF_BY_ID[defId];
     const ship = this.spawnShip({ defId, kind: 'ai', team, name: '[AI] ' + def.name, x, z, hdg: Math.random() * 6.28, aiLevel: o.aiLevel ?? 0.7, patrolR: o.patrolR, missionId: o.missionId, route: o.route, depth: o.depth });
+    if (o.loop) ship.loop = true;
     if (o.home) { ship.homeX = o.home[0]; ship.homeZ = o.home[1]; }
     if (def.sub) ship.inp.depthTarget = o.depth || 30;
     if (team === 'boss') { ship.name = '☠ ' + def.name.toUpperCase(); }

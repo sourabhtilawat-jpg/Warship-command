@@ -46,6 +46,7 @@ function onAction(a) {
   if (a.startsWith('weap:')) return g.pickWeapon(+a.slice(5));
   switch (a) {
     case 'map': return g.map.open ? g.closeMap() : g.openMap();
+    case 'scope': return g.markers.cycleScope();
     case 'lock': case 'lockNearest': return g.lockNearest();
     case 'sonar': return g.sonar();
     case 'horn': return g.horn();

@@ -77,7 +77,7 @@ export class FX {
     for (let i = 0; i < Math.max(1, Math.round(4 * this.q)); i++) this.nrm.add(x + dx * 3, y, z + dz * 3, dx * (10 + Math.random() * 20) + this.rnd(2), 2 + Math.random() * 3, dz * (10 + Math.random() * 20) + this.rnd(2), 1.3, 1.5 * size, 7 * size, [0.7, 0.7, 0.7, 0.45], [0.5, 0.5, 0.5, 0], -0.5, 1.2);
   }
   smokeTrail(x, y, z, size = 1) { this.nrm.add(x, y, z, this.rnd(.5), this.rnd(.5), this.rnd(.5), 1.6, 0.9 * size, 3.5 * size, [0.9, 0.9, 0.92, 0.55], [0.6, 0.6, 0.6, 0], 0, 1); this.add.add(x, y, z, 0, 0, 0, 0.12, 1.4 * size, 0.4, [1, 0.8, 0.4, 1], [1, 0.4, 0.1, 0]); }
-  bubble(x, y, z) { this.nrm.add(x, y, z, this.rnd(.3), 1.5, this.rnd(.3), 1.4, 0.8, 1.2, [0.9, 1, 1, 0.5], [0.8, 0.95, 1, 0]); }
+  bubble(x, y, z) { this.nrm.add(x, y, z, this.rnd(.3), 1.5, this.rnd(.3), 1.4, 0.12, 0.3, [0.85, 1, 1, 0.45], [0.8, 0.95, 1, 0]); }
   fire(x, y, z, size = 1) { this.add.add(x + this.rnd(size * 3), y, z + this.rnd(size * 3), this.rnd(1), 3 + Math.random() * 4, this.rnd(1), 0.7 + Math.random() * 0.4, 2.5 * size, 5 * size, [1, 0.6, 0.15, 0.9], [0.8, 0.1, 0, 0], -2, 0.6); this.nrm.add(x + this.rnd(size * 3), y + 3, z + this.rnd(size * 3), this.rnd(1.5), 5, this.rnd(1.5), 3.2, 3 * size, 12 * size, [0.12, 0.12, 0.12, 0.65], [0.03, 0.03, 0.03, 0], -1, 0.3); }
   spray(x, y, z, vx, vz) { this.nrm.add(x, y, z, vx * 0.25 + this.rnd(2), 3 + Math.random() * 4, vz * 0.25 + this.rnd(2), 0.9, 1.1, 2.6, [0.95, 0.98, 1, 0.55], [0.95, 0.98, 1, 0], 9, 0.8); }
   debris(x, y, z, n = 8, size = 1) { for (let i = 0; i < Math.round(n * this.q); i++) this.nrm.add(x, y, z, this.rnd(25 * size), 10 + Math.random() * 25 * size, this.rnd(25 * size), 1.6 + Math.random(), 1.1, 0.8, [0.1, 0.1, 0.1, 1], [0.08, 0.08, 0.08, 0], 30, 0.1); }

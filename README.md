@@ -197,3 +197,13 @@ Generated on ElevenLabs but not yet added (no file supplied): missile launch, ic
 - Login/after-battle now lands on a **Home** menu (▶ PLAY, Shipyard, Missions, Alliance, Leaderboard, Profile, Settings, How to play). Deploy only opens when you press PLAY.
 - Tactical map has a top-left **← BACK** button (safe-area aware); touch controls are hidden while the map is open.
 - Android: immersive fullscreen (system bars hidden, swipe to peek) and display-cutout support. Desktop app starts fullscreen; F11 toggles, Shift+Esc leaves fullscreen.
+
+## v3.5 — pace, scale, aim, minimap, underwater
+- **Speed:** hull speeds are multiplied in `shared/physics.js` (`speedMul`, ≈2.2–3.4× by size; merchants 1.7×) with 1.6× turn rate, so crossing the map takes minutes, not tens of minutes. Torpedoes (150 m/s), drones and aircraft were sped up to stay faster than ships. Client prediction and server use the same code.
+- **Scale:** every hull is 35 % bigger (`SIZE_MUL` in `shared/data.js`; physics, hit tests, camera and models derive from `len/beam/height`).
+- **Living sea:** merchant ships, tankers and Coast Guard cutters sail looping routes around the start bay; pirate raiders roam open water. Visible contacts get diamonds + distance on screen, and arrows at the screen edge when off-screen.
+- **Scope & lead:** 🔭 button / `Y` cycles 1× → 2.5× → 4.5× → 8× (narrow FOV, reduced look sensitivity, mil-dot reticle, range/flight-time readout). A yellow ⊕ shows the lead point for the locked target.
+- **Minimap:** the radar is now a PUBG-style heading-up chart with coastlines, shallows, safe zones, grid, contacts and objective; ＋/－ zoom, tap for the full map.
+- **Missions:** the tracker shows objective, progress bar, distance + "turn left/right N°", and a plain-language HOW-TO; the mission list shows GOAL and HOW for each job.
+- **Underwater (`client/src/underwater.js`):** surface seen from below with Snell's window, god rays, caustic relief seabed with shelves around islands, fish schools, marine snow, colour absorption with depth.
+- Removed the duplicate left 🔥 button; dive/rise moved clear of the status panel.

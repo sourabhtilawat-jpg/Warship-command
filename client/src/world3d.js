@@ -1,5 +1,6 @@
 // Scene environment: sky dome (day/night, clouds, stars), ocean shader (waves identical to shared/world.js),
 // islands + structures, rain, lightning, fog, underwater mode, seafloor ruins.
+import { Underwater } from './underwater.js';
 import * as THREE from 'three';
 import { Models } from './models.js';
 import { Perf } from './perf.js';
@@ -32,7 +33,7 @@ export class World {
       uSunDir: { value: this.sunDir }, uSunCol: { value: new THREE.Color(1, 0.95, 0.85) }, uTop: { value: new THREE.Color(0.2, 0.45, 0.85) }, uHor: { value: new THREE.Color(0.62, 0.78, 0.92) },
       uFogCol: { value: new THREE.Color(0.6, 0.72, 0.85) }, uFogDen: { value: 0.00035 }, uNight: { value: 0 }, uFoam: { value: 0.3 }, uFlash: { value: 0 }, uAmp: { value: 1 }, uTide: { value: 0 }, uCold: { value: 0 }, uRg: { value: new THREE.Vector4(0, 0, 1, 0) }, uRg2: { value: new THREE.Vector3(-1e6, 0, 700) }, uStorm: { value: 0 }, uCloud: { value: 0.3 }, uWind: { value: new THREE.Vector2(1, 0) },
     };
-    this.buildSky(); this.buildOcean(); this.buildLights(); this.buildIslands(); this.buildGlbScenery(); this.marine = Perf.on ? null : new Marine(this, this.q); this.buildRain(); this.buildFloes(); this.buildSeafloor(); if (!Perf.on) this.buildAurora(); this.buildBorder();
+    this.buildSky(); this.buildOcean(); this.buildLights(); this.buildIslands(); this.buildGlbScenery(); this.marine = Perf.on ? null : new Marine(this, this.q); this.buildRain(); this.buildFloes(); this.buildSeafloor(); this.uw = new Underwater(this); this.floor.visible = false; if (!Perf.on) this.buildAurora(); this.buildBorder();
     this.scene.fog = new THREE.FogExp2(0x9fb8cc, 0.00035);
     this.pmrem = new THREE.PMREMGenerator(renderer); this.envT = 0;
   }
@@ -339,9 +340,9 @@ export class World {
     U.uCenter.value.set(cam.position.x, 0, cam.position.z); U.uCam.value.copy(cam.position);
     this.sky.position.copy(cam.position); this.envSky.position.set(0, 0, 0);
     // underwater mode
-    const under = cam.position.y < 0.5; if (under !== this.underwater) { this.underwater = under; this.sky.visible = !under; this.ocean.visible = !under; this.scene.background = under ? new THREE.Color(0x06324a) : null; }
-    if (under) { const dep = clamp(-cam.position.y / 120, 0, 1); const uc = new THREE.Color(0x0b5a7a).lerp(new THREE.Color(0x02101a), dep); this.scene.background.copy(uc); this.scene.fog.color.copy(uc); this.scene.fog.density = 0.012 + dep * 0.01; this.sun.intensity *= 0.35; }
-    this.floor.position.x = cam.position.x; this.floor.position.z = cam.position.z;
+    const under = cam.position.y < 0.15; if (under !== this.underwater) { this.underwater = under; this.sky.visible = !under; this.ocean.visible = !under; this.floor.visible = false; this.scene.background = under ? new THREE.Color(0x06324a) : null; document.body.classList.toggle('underwater', under); }
+    const uwi = this.uw.update(dt, t, cam, under, lw);
+    if (under && uwi) { this.scene.background.copy(uwi.fogCol); this.scene.fog.color.copy(uwi.fogCol); this.scene.fog.density = uwi.den; this.sun.intensity *= 0.35 + 0.2 * (1 - uwi.dk); }
     // rain
     const rainK = lw.rain; if (this.rainN) {
       this.rain.visible = rainK > 0.05 && !under; const cold = lw.cold; this.rain.material.opacity = (0.2 + rainK * 0.45) * (1 - cold * 0.25); this.rain.material.color.setRGB(0.67 + 0.33 * cold, 0.77 + 0.23 * cold, 0.85 + 0.15 * cold);

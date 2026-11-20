@@ -13,7 +13,7 @@ for (const [name, w, h, touch] of SIZES) {
   const res = await p.evaluate(() => {
     const vw = innerWidth, vh = innerHeight; const root = document.querySelector('#hud') || document.body; const els = [];
     const cand = [...document.querySelectorAll('#hud *, #touch *, #joy, #joy *')];
-    for (const e of cand) {
+    for (const e of cand) { if (e.closest('.mk') || e.id === 'h-lead' || e.closest('#h-scope')) continue; // transient world markers float over the scene by design
       const cs = getComputedStyle(e); if (cs.display === 'none' || cs.visibility === 'hidden' || +cs.opacity < 0.05) continue; if (!(cs.position === 'fixed' || cs.position === 'absolute')) continue;
       const r = e.getBoundingClientRect(); if (r.width < 14 || r.height < 14 || r.width > vw * 0.9 && r.height > vh * 0.9) continue; if (cs.pointerEvents === 'none' && !e.textContent.trim() && e.tagName !== 'CANVAS') continue;
       els.push({ e, r, id: e.id ? '#' + e.id : e.dataset.n ? '[' + e.dataset.n + ']' : '.' + String(e.className).split(' ')[0] || e.tagName });

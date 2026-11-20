@@ -20,7 +20,7 @@ export const WEAPONS = {
   cannon_main: { name: 'Main Naval Cannon',  kind: 'gun',     cls: 'kinetic',   dmg: 160, pen: 190, reload: 5.0,  range: 1750, ammo: 95,  spread: 0.010, aoe: 14, sfx: 'big' },
   missile:     { name: 'Guided Missile',     kind: 'missile', cls: 'explosive', dmg: 270, pen: 160, reload: 6.5,  range: 2300, ammo: 10,  speed: 230, turn: 2.6, aoe: 22, sfx: 'missile' },
   cruise:      { name: 'Cruise Missile',     kind: 'missile', cls: 'explosive', dmg: 640, pen: 320, reload: 18,   range: 4300, ammo: 4,   speed: 280, turn: 1.3, aoe: 32, sfx: 'missile' },
-  torpedo:     { name: 'Torpedo',            kind: 'torpedo', cls: 'torpedo',   dmg: 720, pen: 280, reload: 9,    range: 1500, ammo: 8,   speed: 58,  turn: 0.45, aoe: 26, sfx: 'torpedo' },
+  torpedo:     { name: 'Torpedo',            kind: 'torpedo', cls: 'torpedo',   dmg: 720, pen: 280, reload: 9,    range: 1500, ammo: 8,   speed: 150, turn: 0.9, aoe: 26, sfx: 'torpedo' },
   depth:       { name: 'Depth Charge',       kind: 'depth',   cls: 'depth',     dmg: 540, pen: 200, reload: 5,    range: 160,  ammo: 14,  aoe: 48, sfx: 'depth' },
   aa_gun:      { name: 'Anti-Air Gun',       kind: 'aa',      cls: 'air',       dmg: 38,  pen: 20,  reload: 0.5,  range: 900,  ammo: 900, aoe: 0,  sfx: 'mg', auto: true },
   ciws:        { name: 'Close-In Weapon System', kind: 'ciws',cls: 'air',       dmg: 60,  pen: 20,  reload: 0.25, range: 520,  ammo: 1200,aoe: 0,  sfx: 'ciws', auto: true },
@@ -28,8 +28,8 @@ export const WEAPONS = {
   harpoon:     { name: 'Harpoon Anti-Ship Missile', kind: 'missile', cls: 'explosive', dmg: 480, pen: 260, reload: 12, range: 3600, ammo: 6, speed: 250, turn: 1.6, aoe: 28, sfx: 'missile' },
   laser:       { name: 'Laser Defence Turret',kind: 'ciws',    cls: 'air',       dmg: 45,  pen: 10,  reload: 0.12, range: 650,  ammo: 3000,aoe: 0,  sfx: 'ciws', auto: true },
   searam:      { name: 'SeaRAM Missile CIWS', kind: 'ciws',    cls: 'air',       dmg: 110, pen: 30,  reload: 0.6,  range: 800,  ammo: 220, aoe: 0,  sfx: 'ciws', auto: true },
-  drone:       { name: 'Recon Drone',        kind: 'drone',   cls: 'util',      dmg: 0,   pen: 0,   reload: 25,   range: 2500, ammo: 4,   speed: 95,  dur: 35, sfx: 'drone' },
-  aircraft:    { name: 'Carrier Strike Aircraft', kind: 'aircraft', cls: 'explosive', dmg: 480, pen: 230, reload: 10, range: 3200, ammo: 8, speed: 150, aoe: 30, sfx: 'jet' },
+  drone:       { name: 'Recon Drone',        kind: 'drone',   cls: 'util',      dmg: 0,   pen: 0,   reload: 25,   range: 2500, ammo: 4,   speed: 170, dur: 35, sfx: 'drone' },
+  aircraft:    { name: 'Carrier Strike Aircraft', kind: 'aircraft', cls: 'explosive', dmg: 480, pen: 230, reload: 10, range: 3200, ammo: 8, speed: 230, aoe: 30, sfx: 'jet' },
 };
 
 // ---- Upgrades --------------------------------------------------------------
@@ -153,6 +153,9 @@ SHIPS.push(
   V('atomic', { id: 'landfall', name: 'Landfall Amphibious Assault Ship', cat: 'D', len: 235, beam: 36, height: 40, speed: 15, accel: 1.4, turn: 0.22, hp: 34000, armor: 300, tierRank: 8, level: 22, radar: 3800,
     cost: { gold: 900000, tokens: 150 }, loadout: [['cannon_sec', 4], ['missile', 12], ['harpoon', 4], ['ciws', 3], ['laser', 2], ['drone', 3]], desc: 'Floating fortress with a hangar deck and a heavy missile screen.' }),
 );
+// Hull size: everything (physics, hits, models, camera) derives from len/beam/height, so scaling here keeps it all consistent.
+export const SIZE_MUL = 1.35;
+for (const sh of SHIPS) { sh.len = Math.round(sh.len * SIZE_MUL); sh.beam = +(sh.beam * SIZE_MUL).toFixed(1); sh.height = Math.round(sh.height * SIZE_MUL); }
 export const SHIP_BY_ID = Object.fromEntries(SHIPS.map((s) => [s.id, s]));
 export const CATEGORIES = { A: 'Patrol Boats', B: 'Frigates', C: 'Destroyers', D: 'Giant Warships', E: 'Aircraft Carriers', F: 'Submarines' };
 // Level at which each category unlocks (ship.level is the per-ship gate; this is the category gate)
@@ -249,4 +252,22 @@ MISSIONS.push(
   { id: 'arc_salvage', kind: 'salvage', title: 'Wreck Of The Atlantic', diff: 3, minLevel: 12, time: 900, desc: 'Hold station over the wreck while divers salvage her vault. Raiders smell blood. Fastest runs make the salvage board.', obj: 'Stay near the wreck at low speed for 60 s', gold: 28000, tokens: 6, xp: 1400 },
   { id: 'arc_fog', kind: 'boss', title: 'The Fog Wraith', diff: 5, minLevel: 16, time: 1200, desc: 'A stealth cruiser hunts ships in Iceberg Alley, and the fog is closing in. It sees you long before you see it.', obj: 'Destroy the Fog Wraith', gold: 70000, tokens: 50, xp: 3600, boss: 'fog_wraith' },
 );
+// Plain-language "what do I actually do" for each mission kind (shown in the mission list and the in-battle tracker).
+export const MISSION_HOW = {
+  recon: 'Sail to each GREEN marker and stay inside its circle until it turns done. Watch for enemy patrols near the markers.',
+  patrol: 'Sail through the GREEN markers one after another. Order does not matter; the HUD points to the next one.',
+  convoy: 'Cargo ships (blue) follow a route to port. Stay close, sink pirates that attack them. Lose too many ships and the mission fails.',
+  rescue: 'Drive close to each lifeboat (orange) and stay beside it a few seconds. Slow down when you arrive.',
+  pirates: 'Hunt the red pirate boats. Lock on (◎), pick Guns, aim with the scope (🔭) and fire. Every sunk boat counts.',
+  basedef: 'Stay near the base marker and destroy every attacker before they wear the base down.',
+  explore: 'Sail close to each marked island to chart it. Stay away from the cliffs.',
+  subdetect: 'A hostile submarine hides below the surface. Use SONAR (((•))) to find it, then drop depth charges or torpedoes.',
+  fleet: 'Sink the red enemy warships. Use missiles/torpedoes for big ships and keep moving so they miss.',
+  treasure: 'Sail to each marker and stay on it to dig up the chest.',
+  survival: 'Waves of enemies keep coming. Stay alive until the timer reaches zero. Repair in a safe harbour if you can.',
+  boss: 'One giant ship with several parts. Shoot its weapon turrets first, then the engine. Bring friends.',
+  allianceop: 'Fight together with your alliance: everyone\'s kills count toward the shared goal.',
+  domination: 'Drive into the capture circle and stay inside it until the bar fills. Push enemies out.',
+  salvage: 'Park inside the wreck circle and keep your speed low until the salvage bar is full.',
+};
 export const MISSION_BY_ID = Object.fromEntries(MISSIONS.map((m) => [m.id, m]));

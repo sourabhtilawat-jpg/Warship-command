@@ -1,20 +1,20 @@
 // Input: keyboard + mouse (pointer lock), touch (virtual joystick + customizable buttons), gamepad.
 // Produces a single state object read by the game loop, plus one-shot actions via callbacks.
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const KEY = 'wc_touch_layout_v2'; const OPK = 'wc_touch_op', MODEK = 'wc_touchmode';
+const KEY = 'wc_touch_layout_v3'; const OPK = 'wc_touch_op', MODEK = 'wc_touchmode';
 export const DEFAULT_LAYOUT = {
   joy: { x: 3, y: 56, s: 1 },
-  fire: { x: 86, y: 70, s: 1.3 }, fire2: { x: 24, y: 46, s: 1.0 }, boost: { x: 76, y: 84, s: 0.85 }, brake: { x: 66, y: 84, s: 0.8 },
+  fire: { x: 86, y: 70, s: 1.3 }, fire2: { x: 24, y: 46, s: 1.0, off: true }, scope: { x: 68, y: 62, s: 0.85 }, boost: { x: 76, y: 84, s: 0.85 }, brake: { x: 66, y: 84, s: 0.8 },
   lock: { x: 91, y: 44, s: 0.85 }, weap: { x: 91, y: 28, s: 0.8 }, sonar: { x: 88, y: 10, s: 0.75 },
-  dive: { x: 12, y: 38, s: 0.8 }, rise: { x: 3, y: 38, s: 0.8 },
+  dive: { x: 23, y: 58, s: 0.8 }, rise: { x: 23, y: 44, s: 0.8 },
   menu: { x: 1, y: 2, s: 0.7 }, map: { x: 10, y: 2, s: 0.7 }, cam: { x: 19, y: 2, s: 0.7 }, ptt: { x: 28, y: 2, s: 0.75 }, horn: { x: 27, y: 86, s: 0.7 },
   w1: { x: 36, y: 86, s: 0.7 }, w2: { x: 43, y: 86, s: 0.7 }, w3: { x: 50, y: 86, s: 0.7 }, w4: { x: 57, y: 86, s: 0.7 },
   // optional extra buttons — off until added from the editor's "+ Add" list
   chat: { x: 37, y: 2, s: 0.7, off: true }, prev: { x: 91, y: 18, s: 0.7, off: true }, zoomIn: { x: 46, y: 2, s: 0.7, off: true }, zoomOut: { x: 55, y: 2, s: 0.7, off: true }, hud: { x: 64, y: 2, s: 0.7, off: true }, fps: { x: 73, y: 2, s: 0.7, off: true },
 };
 const EXTRA_ACT = { chat: 'chat', prev: 'weapPrev', zoomIn: 'zoomIn', zoomOut: 'zoomOut', hud: 'hudToggle', fps: 'fps' };
-const LABEL = { fire: '🔥', fire2: '🔥', boost: '⚡', brake: '■', lock: '◎', weap: '⇄', sonar: '((•))', dive: '▼', rise: '▲', ptt: '🎤', horn: '📯', menu: '☰', map: '🗺', cam: '👁', w1: '1', w2: '2', w3: '3', w4: '4', chat: '💬', prev: '⇇', zoomIn: '＋', zoomOut: '－', hud: '🖥', fps: 'FPS' };
-const NAMES = { joy: 'Joystick', fire: 'Fire', fire2: 'Fire (left)', boost: 'Boost', brake: 'Brake / drift', lock: 'Lock target', weap: 'Next weapon', sonar: 'Sonar', dive: 'Dive', rise: 'Surface', menu: 'Menu', map: 'Map', cam: 'Camera', ptt: 'Voice', horn: 'Ship horn', w1: 'Weapon 1', w2: 'Weapon 2', w3: 'Weapon 3', w4: 'Weapon 4', chat: 'Chat', prev: 'Previous weapon', zoomIn: 'Zoom in', zoomOut: 'Zoom out', hud: 'Hide / show HUD', fps: 'FPS counter' };
+const LABEL = { fire: '🔥', fire2: '🔥', boost: '⚡', brake: '■', lock: '◎', weap: '⇄', sonar: '((•))', scope: '🔭', dive: '▼', rise: '▲', ptt: '🎤', horn: '📯', menu: '☰', map: '🗺', cam: '👁', w1: '1', w2: '2', w3: '3', w4: '4', chat: '💬', prev: '⇇', zoomIn: '＋', zoomOut: '－', hud: '🖥', fps: 'FPS' };
+const NAMES = { joy: 'Joystick', fire: 'Fire', fire2: 'Fire (left)', scope: 'Scope / zoom', boost: 'Boost', brake: 'Brake / drift', lock: 'Lock target', weap: 'Next weapon', sonar: 'Sonar', dive: 'Dive', rise: 'Surface', menu: 'Menu', map: 'Map', cam: 'Camera', ptt: 'Voice', horn: 'Ship horn', w1: 'Weapon 1', w2: 'Weapon 2', w3: 'Weapon 3', w4: 'Weapon 4', chat: 'Chat', prev: 'Previous weapon', zoomIn: 'Zoom in', zoomOut: 'Zoom out', hud: 'Hide / show HUD', fps: 'FPS counter' };
 export const BUTTON_NAMES = NAMES;
 export const touchCapable = () => { const m = localStorage.getItem('wc_touchmode') || 'auto'; return m === 'on' || (m !== 'off' && (matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints > 0 || 'ontouchstart' in window)); };
 
@@ -39,7 +39,7 @@ export class Controls {
       if (e.code === 'Enter') e.preventDefault();
       if (e.repeat) return;
       this.keys.add(e.code);
-      const m = { KeyM: 'map', KeyT: 'lock', KeyR: 'sonar', KeyG: 'horn', KeyQ: 'weapPrev', KeyE: 'weapNext', Enter: 'chat', Escape: 'menu', KeyC: 'cam', KeyH: 'hudToggle', KeyF: 'fps', KeyV: 'pttDown', KeyL: 'lockNearest', Tab: 'scores' }[e.code];
+      const m = { KeyM: 'map', KeyT: 'lock', KeyR: 'sonar', KeyG: 'horn', KeyQ: 'weapPrev', KeyE: 'weapNext', Enter: 'chat', Escape: 'menu', KeyC: 'cam', KeyH: 'hudToggle', KeyF: 'fps', KeyV: 'pttDown', KeyL: 'lockNearest', KeyY: 'scope', Tab: 'scores' }[e.code];
       if (m) { e.preventDefault(); act(m); }
       if (/^Digit[1-9]$/.test(e.code)) act('weap:' + (+e.code.slice(5) - 1));
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
@@ -55,7 +55,7 @@ export class Controls {
     addEventListener('mouseup', (e) => { if (e.button === 0) this.s.fire = false; });
     this.cv.addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('mousemove', (e) => {
-      if (!this.locked) return; const k = 0.0022 * this.s.sens;
+      if (!this.locked) return; const k = 0.0022 * this.s.sens * (this.scopeK || 1);
       this.s.yawRel += e.movementX * k; this.s.pitch = clamp(this.s.pitch + e.movementY * k * (this.s.invertY ? -1 : 1), -0.15, 1.2); this.s.lookT = 0;
     });
     document.addEventListener('pointerlockchange', () => { this.locked = document.pointerLockElement === this.cv; if (!this.locked) this.s.fire = false; });
@@ -63,7 +63,7 @@ export class Controls {
     // touch look (right half of screen, not on buttons)
     let look = null;
     this.cv.addEventListener('touchstart', (e) => { if (!this.h.isPlaying()) return; for (const t of e.changedTouches) if (!look) look = { id: t.identifier, x: t.clientX, y: t.clientY }; }, { passive: true });
-    this.cv.addEventListener('touchmove', (e) => { if (!look) return; for (const t of e.changedTouches) if (t.identifier === look.id) { const k = 0.005 * this.s.sens; this.s.yawRel += (t.clientX - look.x) * k; this.s.pitch = clamp(this.s.pitch + (t.clientY - look.y) * k * (this.s.invertY ? -1 : 1), -0.15, 1.2); look.x = t.clientX; look.y = t.clientY; this.s.lookT = 0; } }, { passive: true });
+    this.cv.addEventListener('touchmove', (e) => { if (!look) return; for (const t of e.changedTouches) if (t.identifier === look.id) { const k = 0.005 * this.s.sens * (this.scopeK || 1); this.s.yawRel += (t.clientX - look.x) * k; this.s.pitch = clamp(this.s.pitch + (t.clientY - look.y) * k * (this.s.invertY ? -1 : 1), -0.15, 1.2); look.x = t.clientX; look.y = t.clientY; this.s.lookT = 0; } }, { passive: true });
     const end = (e) => { for (const t of e.changedTouches) if (look && t.identifier === look.id) look = null; };
     this.cv.addEventListener('touchend', end); this.cv.addEventListener('touchcancel', end);
   }
@@ -94,6 +94,7 @@ export class Controls {
     mkBtn('boost', () => (this.s.boost = true), () => (this.s.boost = false));
     mkBtn('brake', () => { this.s.brake = true; this.s.thr = 0; }, () => (this.s.brake = false));
     mkBtn('lock', () => this.h.onAction('lockNearest'));
+    mkBtn('scope', () => this.h.onAction('scope'));
     mkBtn('weap', () => this.h.onAction('weapNext'));
     mkBtn('sonar', () => this.h.onAction('sonar'));
     mkBtn('dive', () => (this.s.dive = clamp(this.s.dive + 0.25, 0, 1)));

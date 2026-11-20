@@ -110,6 +110,7 @@ function patrol(room, ship, dt) {
 
 function convoyThink(room, ship, dt) {
   const s = ship.s;
+  if (ship.arrived && ship.loop && ship.route) { ship.route.reverse(); ship.routeI = 1; ship.arrived = false; }
   if (!ship.route || ship.arrived) { ship.inp.thr = 0; return; }
   const wp = ship.route[ship.routeI];
   const d = Math.hypot(wp[0] - s.x, wp[1] - s.z);

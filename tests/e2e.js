@@ -28,7 +28,7 @@ for (const sid of ['frigate_a', 'carrier', 'sub']) { /* optional captures */ }
 await page.evaluate((i) => document.querySelector(`#yard [data-s="${i}"]`).click(), ids[Math.floor(ids.length / 2)]); await sleep(600); await page.screenshot({ path: 'tests/shots/4_yard_mid.png' });
 await page.click('#y-back'); await page.waitForSelector('#panel #d-go'); 
 // deploy
-await page.locator('#home-play').click({ timeout: 30000 }); await page.click('#d-go'); await page.waitForSelector('#hud:not(.hidden) #h-status', { timeout: 15000 }); ok(true, 'deployed into battle (welcome + HUD)');
+await page.click('#d-go'); await page.waitForSelector('#hud:not(.hidden) #h-status', { timeout: 15000 }); ok(true, 'deployed into battle (welcome + HUD)');
 await page.waitForFunction(() => window.__wc.game.ready, null, { timeout: 15000 }); ok(true, 'first server snapshot received');
 await sleep(2500);
 const st = await page.evaluate(() => { const g = window.__wc.game; return { x: g.me.S.x, z: g.me.S.z, hp: g.me.you.hp, ents: g.ents.size, fps: g.fps }; }); ok(Number.isFinite(st.x), `own ship at ${Math.round(st.x)},${Math.round(st.z)}`);

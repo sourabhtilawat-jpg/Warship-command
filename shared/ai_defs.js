@@ -43,5 +43,7 @@ export const AI_DEFS = {
     loadout: [['cannon_main', 4], ['cannon_sec', 4], ['missile', 8], ['harpoon', 4], ['ciws', 4]],
     design: { bow: 0.3, flare: 0.3, tower: [{ x: -0.05, w: 0.85, l: 0.17, h: 3.0, pagoda: true }], turrets: [{ x: 0.36, s: 1.5, n: 3, k: 'main' }, { x: 0.2, s: 1.5, n: 3, k: 'main' }, { x: -0.32, s: 1.5, n: 3, k: 'main' }], masts: [{ x: -0.05, h: 4.4 }], radar: [{ x: -0.05, t: 'array' }], funnels: [{ x: -0.14, s: 1.4 }], vls: [{ x: 0.08, n: 16, box: true }], stripe: 0x8fa3b0, enemy: true, boss: true } },
 };
+import { SIZE_MUL } from './data.js';
+for (const d of Object.values(AI_DEFS)) { d.len = Math.round(d.len * SIZE_MUL); d.beam = +(d.beam * SIZE_MUL).toFixed(1); d.height = Math.round(d.height * SIZE_MUL); }
 export const DEF_BY_ID = { ...SHIP_BY_ID, ...AI_DEFS };
 export const ALL_PLAYER_SHIPS = SHIPS;

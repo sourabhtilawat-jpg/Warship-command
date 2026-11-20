@@ -5,6 +5,7 @@ import { World } from './world3d.js';
 import { FX } from './fx.js';
 import { Audio } from './audio.js';
 import { Callouts } from './callouts.js';
+import { Markers } from './markers.js';
 import { buildShip, animateShip, setNight, aimTurrets, setUpgrades, disposeShip } from './ships.js';
 import { WEAPONS, G } from '../../shared/data.js';
 import { DEF_BY_ID } from '../../shared/ai_defs.js';
@@ -38,7 +39,7 @@ export class Game {
     this.boomLight = new THREE.PointLight(0xffa457, 0, 520, 1.4); this.scene.add(this.boomLight);
     this.fx = new FX(this.scene, this.preset.fx); this.fx.setScale(innerHeight * this.basePR);
     hudRoot.innerHTML = '<div id="hud" class="hidden"></div>'; this.hudEl = hudRoot.firstChild; this.hud = new Hud(this.hudEl); this.map = new TacticalMap();
-    this.labels = document.createElement('div'); this.labels.style.cssText = 'position:absolute;inset:0;pointer-events:none;overflow:hidden'; this.hudEl.prepend(this.labels); this.labelPool = [];
+    this.labels = document.createElement('div'); this.labels.style.cssText = 'position:absolute;inset:0;pointer-events:none;overflow:hidden'; this.hudEl.prepend(this.labels); this.labelPool = []; this.markers = new Markers(this); this.hud.q('#cv-radar').onclick = () => (this.map.open ? this.closeMap() : this.openMap());
     this.mode = 'menu'; this.t = 0; this.last = performance.now(); this.fpsAcc = 0; this.fpsN = 0; this.fps = 60; this.slowT = 0; this.fastT = 0;
     this.weather = { bliz: 0, storm: 0.1, rain: 0, fog: 0.05, windDir: 0.6, windSpeed: 6, tod: 0.42 };
     this.ents = new Map(); this.projs = new Map(); this.me = null; this.camMode = 'chase'; this.zoom = 1; this.yard = { yaw: 0.6, pitch: 0.22, dist: 1, ship: null }; this.hudHidden = false;
@@ -71,7 +72,7 @@ export class Game {
     this.clearBattle(); const def = DEF_BY_ID[w.ship.id]; const up = w.ship.up || {};
     const ship = buildShip(def, { paint: w.ship.paint, flag: w.ship.flag, up }); ship.root.rotation.order = 'YXZ'; this.scene.add(ship.root);
     this.me = { id: w.you, def, up, mesh: ship, S: null, A: null, st: effectiveStats(def, up, {}), pend: [], ack: 0, alive: true, you: null, rsp: 0, lastEmit: 0, sinkT: 0 };
-    this.mode = 'battle'; this.ready = false; this.sel = def.loadout ? 0 : 0; this.camMode = 'chase'; this.zoom = 1; this.pending = 0;
+    this.mode = 'battle'; this.markers?.setScope(0); this.ready = false; this.sel = def.loadout ? 0 : 0; this.camMode = 'chase'; this.zoom = 1; this.pending = 0;
     this.controls.reset(); this.controls.setSubUi(!!def.sub); this.controls.setWeaponSlots(this.weaponsManual()); this.controls.showTouch(true); this.hudEl.classList.remove('hidden'); this.hud.lastWeap = '';
     if (this.yard.ship) this.yard.ship.root.visible = false; this.lastFireSel = -1; this.alliance = w.alliance || ''; this.lowHpBeep = 0;
     if (w.player) this.hudPlayer = w.player;
@@ -275,8 +276,8 @@ export class Game {
   }
   updateCamera(dt, me) {
     const S = me.S, def = me.def, cam = this.camera, ctl = this.controls.s; const L = def.len; const yaw = S.hdg + ctl.yawRel; const base = clamp(L * 0.95 + 18, 28, 260) * this.zoom;
-    const fx = Math.sin(yaw), fz = -Math.cos(yaw), root = me.mesh.root; const sy = root.position.y; const fov = this.settings.fov || 65; if (Math.abs(cam.fov - fov) > 0.1) { cam.fov = fov; cam.updateProjectionMatrix(); }
-    if (this.camMode === 'bridge') {
+    const fx = Math.sin(yaw), fz = -Math.cos(yaw), root = me.mesh.root; const sy = root.position.y; const fov = (this.settings.fov || 65) / (this.scopeK || 1) ** 0.85; if (Math.abs(cam.fov - fov) > 0.1) { cam.fov = fov; cam.updateProjectionMatrix(); }
+    if (this.camMode === 'bridge' || (this.scopeK || 1) > 1) {
       const h = (me.mesh.parts.dk || def.height * 0.4) + def.height * 0.55; cam.position.set(S.x + Math.sin(S.hdg) * L * 0.08, sy + h, S.z - Math.cos(S.hdg) * L * 0.08); const cp = Math.cos(ctl.pitch - 0.2), sp = Math.sin(ctl.pitch - 0.2);
       cam.lookAt(cam.position.x + fx * cp * 100, cam.position.y - sp * 100, cam.position.z + fz * cp * 100);
     } else {
@@ -339,15 +340,7 @@ export class Game {
     this.beams.forEach((b, i) => { const w = wps[i]; b.visible = !!w; if (w) { b.position.x = w[0]; b.position.z = w[1]; b.material.opacity = 0.18 + 0.1 * Math.sin(this.t * 3); } });
   }
   updateLabels(dt) {
-    const cam = this.camera, W = innerWidth, H = innerHeight; let n = 0; const me = this.me;
-    for (const E of this.ents.values()) {
-      if (!E.n || E.dead || n >= 22 || E.x === undefined) continue; const d = Math.hypot(E.x - cam.position.x, E.z - cam.position.z); if (d > 1600) continue;
-      tmpV.set(E.x, (E.def?.height || 10) * 1.5 + 6, E.z).project(cam); if (tmpV.z > 1 || tmpV.z < -1 || Math.abs(tmpV.x) > 1.05 || Math.abs(tmpV.y) > 1.05) continue;
-      let el = this.labelPool[n]; if (!el) { el = document.createElement('div'); el.style.cssText = 'position:absolute;left:0;top:0;font-size:12px;font-weight:700;white-space:nowrap;text-shadow:0 0 3px #000,0 0 3px #000;will-change:transform;text-align:center'; el.innerHTML = '<div class="nm"></div><div style="height:3px;width:56px;background:#0008;margin:1px auto"><i style="display:block;height:100%"></i></div>'; this.labels.appendChild(el); this.labelPool[n] = el; }
-      el.style.display = 'block'; el.style.transform = `translate(${(tmpV.x * 0.5 + 0.5) * W}px,${(-tmpV.y * 0.5 + 0.5) * H}px) translate(-50%,-100%)`; const col = REL_COL[E.r] || '#fff'; el.firstChild.style.color = col; el.firstChild.textContent = `${E.tg ? '[' + E.tg + '] ' : ''}${E.n}${d > 300 ? ' · ' + Math.round(d) + 'm' : ''}`;
-      const bar = el.lastChild.firstChild; bar.style.width = (E.hpf ?? 1) * 100 + '%'; bar.style.background = col; n++;
-    }
-    for (let i = n; i < this.labelPool.length; i++) this.labelPool[i].style.display = 'none';
+    const cam = this.camera, W = innerWidth, H = innerHeight; this.markers.update(dt);
     for (let i = this.floaters.length - 1; i >= 0; i--) { const f = this.floaters[i]; f.t += dt; tmpV.set(f.x, f.y + f.t * 8, f.z).project(cam); if (f.t > 1.1 || tmpV.z > 1) { f.el.remove(); this.floaters.splice(i, 1); continue; } f.el.style.opacity = 1 - f.t / 1.1; f.el.style.transform = `translate(${(tmpV.x * 0.5 + 0.5) * W}px,${(-tmpV.y * 0.5 + 0.5) * H}px)`; }
   }
   hudState() {
@@ -364,7 +357,6 @@ export class Game {
       const v = Voice.stats(); const led = this.hud.q('#v-led'); if (led) { led.className = 'led' + (Voice.ptt ? ' r' : Voice.enabled ? ' g' : ''); this.hud.q('#v-state').textContent = Voice.enabled ? (Voice.micOk ? 'VOICE ON' : 'LISTEN ONLY') : 'VOICE OFF'; this.hud.q('#v-peers').textContent = `${v.connected}/${v.peers}`; this.hud.q('#v-ch').textContent = Voice.chName(); this.hud.q('#v-talk').textContent = [...Voice.talking.values()].map((x) => '🔊 ' + x.name).join(' · ') || (Voice.ptt ? '🎤 TRANSMITTING' : '—'); this.hud.q('#ptt').classList.toggle('on', Voice.ptt); }
     }
     if (this.radarT <= 0) { this.radarT = 1 / 20; this.hud.drawRadar(S, this.t); }
-    if (this.miniT <= 0) { this.miniT = 0.25; this.hud.drawMini(S); }
     if (this.map.open) this.map.draw(S, this.t);
   }
 }

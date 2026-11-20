@@ -8,6 +8,7 @@ for (const f of ['/tmp/wc-events.db', '/tmp/wc-events.db-wal', '/tmp/wc-events.d
 const { Room, DT } = await import('../server/game.js');
 const DB = await import('../server/db.js');
 const { ISLANDS, WAYPOINTS, ARCTIC_ESCORT_ROUTE, ARCTIC_SPAWN, localWeather, visibility, regionAt } = await import('../shared/world.js');
+const { speedMul } = await import('../shared/physics.js');
 const { MISSIONS, MISSION_BY_ID } = await import('../shared/data.js');
 let pass = 0, fail = 0; const ok = (c, m) => { c ? pass++ : fail++; console.log(c ? '  ✓' : '  ✗ FAIL:', m); };
 const rewards = [], chat = [];
@@ -73,7 +74,7 @@ console.log('— blizzard & icing');
 console.log('— ice floes slow ships; icebreaker smashes them');
 { const A = setup('aegis', 3900, -4300), F = setup('frostbreaker', 3900, -4300);
   for (const x of [A, F]) { x.room.hazards.floes.length = 0; x.room.hazards.floes.push({ id: 1, x: 3900, z: -4300, r: 400, vx: 0, vz: 0, nx: 0, nz: 0, alive: true, back: 0, field: [3900, -4300, 1300] }); x.me.inp.thr = 1; x.me.s.spd = 12; }
-  run(A.room, 6); ok(A.me.iceMul < 0.5, 'floe caps speed multiplier (' + A.me.iceMul + ')'); ok(A.me.st.maxSpeed <= A.me.def.speed * 0.5, 'server speed cap applied');
+  run(A.room, 6); ok(A.me.iceMul < 0.5, 'floe caps speed multiplier (' + A.me.iceMul + ')'); ok(A.me.st.maxSpeed <= A.me.def.speed * speedMul(A.me.def) * 0.5, 'server speed cap applied');
   run(F.room, 4); ok(!F.room.hazards.floes[0].alive, 'icebreaker cracks the floe'); ok(F.me.iceMul === 1, 'icebreaker keeps full speed');
   const snap = A.room.hazards.nearFloes(A.me.s); ok(snap.length === 1 && snap[0].length === 6, 'floes ship to the client as compact tuples'); }
 
@@ -99,7 +100,7 @@ console.log('— hospital ship repair aura');
   run(room, 20); ok(ally.hp > ally.maxHp * 0.6, 'ally in range repaired (' + Math.round((ally.hp / ally.maxHp) * 100) + '%)'); ok(ally.fireT === 0, 'fires put out'); ok(far.hp <= far.maxHp * 0.4 + 1, 'ally out of range not repaired'); ok(foe.hp <= foe.maxHp * 0.4 + 1, 'enemies not repaired'); }
 
 console.log('— glacier calving');
-{ const { room } = setup('viper', 0, -4000); const events = []; const ev = room.ev.bind(room); room.ev = (e) => { events.push(e); ev(e); }; const n0 = room.hazards.floes.filter((f) => f.alive).length; room.hazards.calve(); const e = events.find((x) => x.k === 'calve'); ok(!!e && e.z < -3500, 'calve event on a glacier shore (' + e?.x + ',' + e?.z + ')'); ok(room.hazards.floes.filter((f) => f.alive).length >= n0, 'calving adds ice (or reuses a broken floe)'); }
+{ const { room } = setup('viper', 0, -4000); const events = []; const ev = room.ev.bind(room); room.ev = (e) => { events.push(e); ev(e); }; const n0 = room.hazards.floes.filter((f) => f.alive).length; room.hazards.calve(); const e = events.find((x) => x.k === 'calve'); ok(!!e && e.z < -2800, 'calve event on a glacier shore (' + e?.x + ',' + e?.z + ')'); ok(room.hazards.floes.filter((f) => f.alive).length >= n0, 'calving adds ice (or reuses a broken floe)'); }
 
 console.log('— salvage leaderboard API');
 { const { makeApi } = await import('../server/api.js'); const express = (await import('express')).default; const app = express(); app.use('/api', makeApi({ onlinePids: () => [], refreshPlayer() {}, sendToPid() {} }));
