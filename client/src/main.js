@@ -113,7 +113,7 @@ async function main() {
     inBattle = true; ui.clear(); controls.reset(); await game.enterBattle(m); if (m.recovered) ui.toast('Reconnected to your ship'); if (m.respawn) { ui.toast(m.fee ? `Respawned (repair fee 🪙${m.fee})` : 'Respawned'); deploying = false; }
     if (Voice.enabled) Voice.poll(); setTimeout(() => { if (inBattle) { deploying = false; ui.setLoading(false); } }, 3500);
   });
-  onMsg('left', () => { inBattle = false; deploying = false; openChat(false); game.clearBattle(); Audio.updateAmbient?.({ speedFrac: 0, wind: 0.1, rain: 0, sea: 0.2 }); ui.setLoading(false); document.querySelector('.modal')?.remove(); ui.showMenu('deploy'); });
+  onMsg('left', () => { inBattle = false; deploying = false; openChat(false); game.clearBattle(); Audio.updateAmbient?.({ speedFrac: 0, wind: 0.1, rain: 0, sea: 0.2 }); ui.setLoading(false); document.querySelector('.modal')?.remove(); ui.showMenu('home'); });
   onMsg('kicked', (m) => { ui.toast(m.msg, 'bad'); });
   onMsg('toast', (m) => { ui.toast(m.msg, m.bad ? 'bad' : ''); const t = m.msg || ''; if (/^Mission started:/.test(t)) Callouts.say(/rescue|survivor/i.test(t) ? 'survivors' : 'accepted'); else if (/Fog is rolling in/.test(t)) Callouts.say('wraith'); });
   onMsg('err', (m) => { ui.toast(m.msg, 'bad'); if (deploying && !inBattle) { deploying = false; ui.setLoading(false); } });

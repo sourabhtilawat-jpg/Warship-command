@@ -6,7 +6,7 @@ const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args
 const ctx = await b.newContext({ viewport: { width: 800, height: 360 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 }); const p = await ctx.newPage(); await ctx.addInitScript(() => localStorage.setItem('wc_tut', '1')); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
 try {
   await p.goto('http://localhost:3196/'); await p.waitForSelector('#pg-solo'); await p.tap('#pg-solo'); await p.waitForSelector('.tabs button[data-m=register]', { timeout: 20000 });
-  await p.tap('.tabs button[data-m=register]'); await p.fill('#au-u', 'phoney'); await p.fill('#au-p', 'secret1'); await p.tap('#au-go'); await p.waitForSelector('#dl-go', { timeout: 20000 }); await p.tap('#dl-go'); await p.waitForSelector('.modal', { state: 'detached' }); await p.waitForSelector('#d-go'); await p.tap('#d-go');
+  await p.tap('.tabs button[data-m=register]'); await p.fill('#au-u', 'phoney'); await p.fill('#au-p', 'secret1'); await p.tap('#au-go'); await p.waitForSelector('#dl-go', { timeout: 20000 }); await p.tap('#dl-go'); await p.waitForSelector('.modal', { state: 'detached' }); await p.waitForSelector('#home-play'); await p.locator('#home-play').click({ timeout: 30000 }); await p.tap('#d-go');
   await p.waitForFunction(() => window.__wc?.game?.ready, null, { timeout: 40000 }); await sleep(1500);
   const vis = await p.evaluate(() => ['joy', 'fire', 'fire2', 'boost', 'brake', 'menu', 'map', 'cam', 'w1'].map((n) => { const e = n === 'joy' ? document.querySelector('#joy') : document.querySelector(`#touch [data-n=${n}]`); if (!e) return [n, 'missing']; const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return [n, r.width > 20 && cs.display !== 'none' && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1]; }));
   ok(vis.every(([, v]) => v === true), 'all touch buttons visible on screen ' + JSON.stringify(vis.filter(([, v]) => v !== true)));
@@ -20,6 +20,9 @@ try {
   const moved = await p.evaluate(() => window.__wc.controls.layout.fire.x); ok(moved < 80, 'dragging a button moves it (x ' + moved.toFixed(1) + '% from 86)');
   await p.fill('#ce-size', '1.8').catch(() => {}); await p.evaluate(() => { const r = document.querySelector('#ce-size'); r.value = 1.8; r.dispatchEvent(new Event('input')); });
   ok((await p.evaluate(() => window.__wc.controls.layout.fire.s)) === 1.8, 'size slider resizes the selected button');
+  // map back button on a phone
+  await p.evaluate(() => window.__wc.game.openMap()); await sleep(400); const mb = await p.evaluate(() => { const b = document.querySelector("#mp-back"); if (!b) return null; const r = b.getBoundingClientRect(); const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return { vis: r.width > 30 && r.right <= innerWidth && r.bottom <= innerHeight, top: top === b, touchHidden: document.getElementById('touch')?.classList.contains('hidden') }; });
+  ok(mb && mb.vis && mb.top, 'phone: map BACK button is visible and tappable (not covered)'); ok(mb && mb.touchHidden, 'phone: touch controls hidden while the map is open'); await p.tap('#mp-back'); await sleep(300); ok(await p.evaluate(() => !document.querySelector('#map') && !document.getElementById('touch').classList.contains('hidden')), 'phone: BACK closes the map and restores controls');
   // add / delete buttons
   await p.evaluate(() => window.__wc.controls.setEditing(true)); await sleep(300);
   const n0 = await p.evaluate(() => document.querySelectorAll('#touch .tb').length);

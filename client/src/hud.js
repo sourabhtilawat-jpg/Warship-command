@@ -123,16 +123,16 @@ export class Hud {
 export class TacticalMap {
   constructor() { this.zoom = 0.12; this.cx = 0; this.cz = 0; this.follow = true; this.seen = new Map(); this.open = false; }
   mount(onClose) {
-    const el = document.createElement('div'); el.id = 'map'; el.innerHTML = '<canvas></canvas><div class="bar2"><b>TACTICAL MAP</b><span class="hint">Drag to pan · wheel / pinch to zoom · only detected contacts are shown</span><span style="margin-left:auto"></span><button class="sm" id="mp-f">RECENTER</button><button class="sm pri" id="mp-x">CLOSE [M]</button></div>';
+    const el = document.createElement('div'); el.id = 'map'; el.innerHTML = '<canvas></canvas><button id="mp-back" class="pri">← BACK</button><div class="bar2"><b>TACTICAL MAP</b><span class="hint">Drag to pan · wheel / pinch to zoom · only detected contacts are shown</span><span style="margin-left:auto"></span><button class="sm" id="mp-f">RECENTER</button><button class="sm pri" id="mp-x">CLOSE [M]</button></div>';
     document.body.appendChild(el); this.el = el; this.cv = el.querySelector('canvas'); this.open = true; this.follow = true;
-    el.querySelector('#mp-x').onclick = () => onClose(); el.querySelector('#mp-f').onclick = () => (this.follow = true);
+    el.querySelector('#mp-x').onclick = () => onClose(); el.querySelector('#mp-back').onclick = () => onClose(); document.getElementById('touch')?.classList.add('hidden'); el.querySelector('#mp-f').onclick = () => (this.follow = true);
     const cv = this.cv; let drag = null; const pts = new Map(); let pinch = 0;
     cv.onpointerdown = (e) => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); drag = [e.clientX, e.clientY]; };
     cv.onpointermove = (e) => { if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, [e.clientX, e.clientY]); if (pts.size === 2) { const [a, b] = [...pts.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) this.zoom = Math.max(0.03, Math.min(1.2, this.zoom * d / pinch)); pinch = d; return; } if (drag) { this.cx -= (e.clientX - drag[0]) / this.zoom; this.cz -= (e.clientY - drag[1]) / this.zoom; drag = [e.clientX, e.clientY]; this.follow = false; } };
     cv.onpointerup = cv.onpointercancel = (e) => { pts.delete(e.pointerId); pinch = 0; drag = pts.size ? drag : null; };
     cv.onwheel = (e) => { e.preventDefault(); this.zoom = Math.max(0.03, Math.min(1.2, this.zoom * (e.deltaY < 0 ? 1.15 : 0.87))); };
   }
-  unmount() { this.el?.remove(); this.open = false; }
+  unmount() { this.el?.remove(); this.open = false; document.getElementById('touch')?.classList.remove('hidden'); }
   draw(S, t) {
     const cv = this.cv; const dpr = window.devicePixelRatio || 1; const w = cv.clientWidth * dpr, h = cv.clientHeight * dpr; if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
     const g = cv.getContext('2d'); const { you } = S; if (this.follow) { this.cx = you.x; this.cz = you.z; }

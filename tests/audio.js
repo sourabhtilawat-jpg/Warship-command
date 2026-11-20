@@ -11,7 +11,7 @@ async function boot(name, { perf = false, tut = false, w = 960, h = 540, touch =
   await p.addInitScript(([perf, tut]) => { const s = JSON.parse(localStorage.getItem('wc_settings') || '{}'); if (perf) s.perf = true; localStorage.setItem('wc_settings', JSON.stringify(s)); if (!tut) localStorage.setItem('wc_tut', '1'); }, [perf, tut]);
   await p.goto('http://localhost:3198/'); await p.waitForSelector('#pg-solo'); await p.click('#pg-solo'); await p.waitForSelector('.tabs button[data-m=register]', { timeout: 30000 });
   await p.click('.tabs button[data-m=register]'); await p.fill('#au-u', name); await p.fill('#au-p', 'secret1'); await p.click('#au-go'); await p.waitForSelector('#dl-go', { timeout: 30000 }); await p.click('#dl-go');
-  await p.waitForSelector('.modal', { state: 'detached', timeout: 20000 }).catch(() => {}); await p.click('#d-go'); await p.waitForFunction(() => window.__wc?.game?.ready, null, { timeout: 90000 }); await sleep(1200);
+  await p.waitForSelector('.modal', { state: 'detached', timeout: 20000 }).catch(() => {}); await p.locator('#home-play').click({ timeout: 30000 }); await p.click('#d-go'); await p.waitForFunction(() => window.__wc?.game?.ready, null, { timeout: 90000 }); await sleep(1200);
   return { p, errs, ctx };
 }
 const room = (p) => p.evaluate(() => { const h = globalThis.__wcHub; const r = [...h.rooms.values()].find((x) => x.clients.size); return !!r; });

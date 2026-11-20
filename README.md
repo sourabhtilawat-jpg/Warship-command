@@ -192,3 +192,8 @@ Generated on ElevenLabs but not yet added (no file supplied): missile launch, ic
 - **Solo / room-code mode:** the server runs inside each browser with its own database, so the owner name is claimed by the first registration on that device and grants only affect that device.
 - **Button editor (touch):** Settings → Customise button layout → select a button → **🗑 Delete**, or **＋ Add button** to bring back deleted ones or add extras (Chat, Previous weapon, Zoom ±, Hide HUD, FPS). Reset restores the defaults. Physical gamepad mappings are not editable.
 - Tests: `npm run test:owner` (26 checks), touch tests cover add/delete, `tests/events.js` now seeds its RNG so it is deterministic. All 19 voice lines are wired.
+
+## v3.4 — menus, map back button, fullscreen
+- Login/after-battle now lands on a **Home** menu (▶ PLAY, Shipyard, Missions, Alliance, Leaderboard, Profile, Settings, How to play). Deploy only opens when you press PLAY.
+- Tactical map has a top-left **← BACK** button (safe-area aware); touch controls are hidden while the map is open.
+- Android: immersive fullscreen (system bars hidden, swipe to peek) and display-cutout support. Desktop app starts fullscreen; F11 toggles, Shift+Esc leaves fullscreen.

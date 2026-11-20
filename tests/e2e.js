@@ -14,6 +14,8 @@ await page.screenshot({ path: 'tests/shots/1_auth.png' });
 await page.click('.tabs button[data-m=register]'); await page.fill('#au-u', 'tester'); await page.fill('#au-p', 'secret1'); await page.click('#au-go');
 await page.waitForSelector('#menu', { timeout: 15000 }); ok(true, 'registered + menu shown (WebSocket auth ok)');
 await page.waitForSelector('#dl-go', { timeout: 8000 }); ok(true, 'daily login modal shown'); await page.click('#dl-go'); await page.waitForSelector('.modal', { state: 'detached', timeout: 8000 }); await sleep(1200); await page.screenshot({ path: 'tests/shots/2_menu.png' });
+// home screen comes first (player chooses Play / Shipyard / ...), not the deploy form
+ok(await page.$('#home-play') !== null && await page.$('#d-go') === null, 'home menu shows first; Deploy is not forced'); await page.screenshot({ path: 'tests/shots/2_home.png' });
 // shipyard
 await page.click('#nav button[data-p=yard]'); await page.waitForSelector('#yard .list', { timeout: 8000 }); await sleep(800); ok(true, 'shipyard opened');
 await page.screenshot({ path: 'tests/shots/3_yard_viper.png' });
@@ -26,7 +28,7 @@ for (const sid of ['frigate_a', 'carrier', 'sub']) { /* optional captures */ }
 await page.evaluate((i) => document.querySelector(`#yard [data-s="${i}"]`).click(), ids[Math.floor(ids.length / 2)]); await sleep(600); await page.screenshot({ path: 'tests/shots/4_yard_mid.png' });
 await page.click('#y-back'); await page.waitForSelector('#panel #d-go'); 
 // deploy
-await page.click('#d-go'); await page.waitForSelector('#hud:not(.hidden) #h-status', { timeout: 15000 }); ok(true, 'deployed into battle (welcome + HUD)');
+await page.locator('#home-play').click({ timeout: 30000 }); await page.click('#d-go'); await page.waitForSelector('#hud:not(.hidden) #h-status', { timeout: 15000 }); ok(true, 'deployed into battle (welcome + HUD)');
 await page.waitForFunction(() => window.__wc.game.ready, null, { timeout: 15000 }); ok(true, 'first server snapshot received');
 await sleep(2500);
 const st = await page.evaluate(() => { const g = window.__wc.game; return { x: g.me.S.x, z: g.me.S.z, hp: g.me.you.hp, ents: g.ents.size, fps: g.fps }; }); ok(Number.isFinite(st.x), `own ship at ${Math.round(st.x)},${Math.round(st.z)}`);
@@ -37,7 +39,7 @@ const mv = await page.evaluate(() => { const g = window.__wc.game, S = g.me.S, A
 ok(mv.spd > 3, `ship accelerates (speed ${mv.spd.toFixed(1)} m/s)`); ok(mv.err < 40, `prediction within ${mv.err.toFixed(1)} m of server`);
 // fire + weapon switch + map + chat
 await page.mouse.move(640, 360); await page.mouse.down(); await sleep(1500); await page.mouse.up();
-await page.keyboard.press('Digit2'); await page.keyboard.press('KeyE'); await page.keyboard.press('KeyM'); await page.waitForSelector('#map canvas', { timeout: 3000 }); await sleep(400); ok(true, 'tactical map opens'); await page.screenshot({ path: 'tests/shots/6_map.png' }); await page.keyboard.press('KeyM'); await sleep(200);
+await page.keyboard.press('Digit2'); await page.keyboard.press('KeyE'); await page.keyboard.press('KeyM'); await page.waitForSelector('#map canvas', { timeout: 3000 }); await sleep(400); ok(true, 'tactical map opens'); await page.screenshot({ path: 'tests/shots/6_map.png' }); await page.click('#mp-back'); await sleep(300); ok(await page.$('#map') === null, 'map BACK button closes the map (desktop)'); await page.keyboard.press('KeyM'); await page.waitForSelector('#map canvas'); await page.keyboard.press('KeyM'); await sleep(200);
 await page.keyboard.press('Enter'); await page.keyboard.type('hello fleet'); await page.keyboard.press('Enter'); await sleep(800);
 const chat = await page.evaluate(() => document.querySelector('#h-chatlog').textContent); ok(/hello fleet/.test(chat), 'chat message round-trips through server');
 // voice: enable mic with fake device, press PTT

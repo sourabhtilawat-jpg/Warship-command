@@ -7,14 +7,14 @@ const web = http.createServer((q, r) => { r.setHeader('content-type', 'text/html
 const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-features=WebRtcHideLocalIpsWithMdns', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
 const URL_ = 'http://localhost:3199/?broker=127.0.0.1:9111';
 async function open(name) { const ctx = await browser.newContext({ viewport: { width: 640, height: 360 } }); const p = await ctx.newPage(); await ctx.addInitScript(() => localStorage.setItem('wc_tut', '1')); p.errs = []; p.on('pageerror', (e) => p.errs.push(e.message)); await p.goto(URL_); await p.waitForSelector('#pg-host', { timeout: 30000 }); return p; }
-async function register(p, name) { await p.click('.tabs button[data-m=register]'); await p.fill('#au-u', name); await p.fill('#au-p', 'secret1'); await p.click('#au-go'); await p.waitForSelector('#dl-go', { timeout: 20000 }); await p.click('#dl-go'); await p.waitForSelector('.modal', { state: 'detached' }); await p.waitForSelector('#d-go'); }
+async function register(p, name) { await p.click('.tabs button[data-m=register]'); await p.fill('#au-u', name); await p.fill('#au-p', 'secret1'); await p.click('#au-go'); await p.waitForSelector('#dl-go', { timeout: 20000 }); await p.click('#dl-go'); await p.waitForSelector('.modal', { state: 'detached' }); await p.waitForSelector('#home-play'); }
 try {
   const H = await open('host'); await H.fill('#pg-dc', 'https://discord.gg/wctest'); await H.click('#pg-host'); await H.waitForSelector('#party-badge', { timeout: 30000 });
   const code = (await H.textContent('#party-badge')).match(/CODE ([A-Z0-9]{5})/)?.[1]; ok(!!code, 'host got a room code: ' + code);
   await register(H, 'hosty'); ok(true, 'host registered an account against its in-browser database');
   const G = await open('guest'); await G.fill('#pg-code', code); await G.click('#pg-join'); await G.waitForSelector('#party-badge', { timeout: 30000 }); ok(true, 'guest joined by code over WebRTC');
   await register(G, 'guesty'); ok(true, 'guest registered through the host');
-  for (const p of [H, G]) { await p.fill('#d-fleet', 'crew').catch(() => {}); await p.click('#d-go'); }
+  for (const p of [H, G]) { await p.locator('#home-play').click({ timeout: 30000 }); await p.fill('#d-fleet', 'crew').catch(() => {}); await p.click('#d-go'); }
   await Promise.all([H, G].map((p) => p.waitForFunction(() => window.__wc?.game?.ready, null, { timeout: 40000 })));
   ok(true, 'both players deployed into a live battle');
   await sleep(2500);
@@ -30,7 +30,7 @@ try {
   ok(await G.evaluate(() => [...document.querySelectorAll('#menu button')].some((b) => b.textContent.includes('Discord'))), 'Discord voice button shown in the menu');
   // ---- single player (fully offline, no peer/broker)
   const S = await open('solo'); await S.click('#pg-solo'); await S.waitForSelector('#party-badge', { timeout: 20000 }); ok((await S.textContent('#party-badge')).includes('SINGLE PLAYER'), 'single-player starts with no room code');
-  await register(S, 'loner'); await S.click('#d-go'); await S.waitForFunction(() => window.__wc?.game?.ready, null, { timeout: 40000 }); await S.waitForFunction(() => { let n = 0; for (const r of globalThis.__wcHub.rooms.values()) for (const sh of r.ships.values()) if (sh.kind === 'ai') n++; return n > 0; }, null, { timeout: 25000 }).catch(() => {});
+  await register(S, 'loner'); await S.locator('#home-play').click({ timeout: 30000 }); await S.click('#d-go'); await S.waitForFunction(() => window.__wc?.game?.ready, null, { timeout: 40000 }); await S.waitForFunction(() => { let n = 0; for (const r of globalThis.__wcHub.rooms.values()) for (const sh of r.ships.values()) if (sh.kind === 'ai') n++; return n > 0; }, null, { timeout: 25000 }).catch(() => {});
   const solo = await S.evaluate(() => { const h = globalThis.__wcHub; let ai = 0, humans = 0; for (const r of h.rooms.values()) for (const sh of r.ships.values()) sh.kind === 'ai' ? ai++ : humans++; return { ai, humans }; });
   ok(solo.humans === 1 && solo.ai > 0, 'solo battle is populated with AI fleets ' + JSON.stringify(solo));
   ok(H.errs.length + G.errs.length + S.errs.length === 0, 'no page errors ' + JSON.stringify([...H.errs, ...G.errs].slice(0, 3)));

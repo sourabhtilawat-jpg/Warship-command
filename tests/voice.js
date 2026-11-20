@@ -7,8 +7,8 @@ const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome'
 async function player(name) {
   const ctx = await browser.newContext({ viewport: { width: 640, height: 360 }, permissions: ['microphone'] }); const page = await ctx.newPage(); await ctx.addInitScript(() => localStorage.setItem('wc_tut', '1')); const errs = []; page.on('pageerror', (e) => errs.push(e.message)); page.errs = errs;
   await page.goto(`http://localhost:${PORT}`); await page.click('.tabs button[data-m=register]'); await page.fill('#au-u', name); await page.fill('#au-p', 'secret1'); await page.click('#au-go');
-  await page.waitForSelector('#dl-go'); await page.click('#dl-go'); await page.waitForSelector('.modal', { state: 'detached' }); await page.waitForSelector('#d-go'); await sleep(300);
-  await page.fill('#d-fleet', 'wolfpack'); await page.click('#d-go'); await page.waitForFunction(() => window.__wc?.game?.ready, null, { timeout: 20000 }); return page;
+  await page.waitForSelector('#dl-go'); await page.click('#dl-go'); await page.waitForSelector('.modal', { state: 'detached' }); await page.waitForSelector('#home-play'); await sleep(300);
+  await page.locator('#home-play').click({ timeout: 30000 }); await page.fill('#d-fleet', 'wolfpack'); await page.click('#d-go'); await page.waitForFunction(() => window.__wc?.game?.ready, null, { timeout: 20000 }); return page;
 }
 const A = await player('alice'), B = await player('bob'); ok(true, 'both players deployed into the same battle');
 const rooms = await Promise.all([A, B].map((p) => p.evaluate(() => window.__wc.game.pc))); 

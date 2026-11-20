@@ -14,7 +14,7 @@ const SPAWNS = [['spawn', 'Starter Bay', 1], ['port', 'Port Haven', 5], ['drydoc
 const FLAG_IDS = Object.keys(FLAGS);
 
 export class UI {
-  constructor(ctx) { this.c = ctx; this.root = document.getElementById('app'); this.me = null; this.panel = 'deploy'; this.sel = null; this.lbType = 'xp'; this.alTab = 'info'; this.missionTab = 'missions'; }
+  constructor(ctx) { this.c = ctx; this.root = document.getElementById('app'); this.me = null; this.panel = 'home'; this.sel = null; this.lbType = 'xp'; this.alTab = 'info'; this.missionTab = 'missions'; }
   get settings() { return this.c.settings; }
   toast(msg, cls = '') { const t = document.createElement('div'); t.className = 'toast ' + cls; t.textContent = msg; $('#toasts').appendChild(t); setTimeout(() => t.remove(), 4200); if (cls === 'gold') Audio.sfx('coin'); }
   async run(p, ok) { try { const r = await p; if (ok) this.toast(ok); return r; } catch (e) { this.toast(e.message, 'bad'); return null; } }
@@ -48,7 +48,7 @@ export class UI {
       <div class="row" style="align-items:flex-start;flex:1;min-height:0"><div class="nav" id="nav"></div><div id="panel" class="card"></div></div>`;
     this.root.appendChild(el);
     if (discordUrl()) { const b = document.createElement('button'); b.className = 'sm'; b.textContent = '🎧 Discord voice'; b.title = 'Open the Discord voice channel'; b.onclick = () => openDiscord(); el.querySelector('.cur')?.appendChild(b); }
-    const nav = [['deploy', '⚓ Deploy'], ['yard', '🛠 Shipyard'], ['missions', '🎯 Missions'], ['alliance', '🤝 Alliance'], ['board', '🏆 Leaderboard'], ['profile', '👤 Profile'], ['settings', '⚙ Settings']];
+    const nav = [['home', '🏠 Home'], ['deploy', '⚓ Deploy'], ['yard', '🛠 Shipyard'], ['missions', '🎯 Missions'], ['alliance', '🤝 Alliance'], ['board', '🏆 Leaderboard'], ['profile', '👤 Profile'], ['settings', '⚙ Settings']];
     $('#nav').innerHTML = nav.map(([k, l]) => `<button data-p="${k}" class="${k === this.panel ? 'on' : ''}">${l}</button>`).join('');
     $('#nav').querySelectorAll('button').forEach((b) => (b.onclick = () => { Audio.sfx('ui'); if (b.dataset.p === 'yard') this.showYard(); else this.showMenu(b.dataset.p); }));
     $('#m-out').onclick = () => this.c.onLogout();
@@ -63,6 +63,17 @@ export class UI {
   }
 
   // ================================================================ deploy
+  p_home(p) {
+    const m = this.me; const tiles = [['deploy', '⚓', 'Deploy', 'Pick spawn & mission'], ['yard', '🛠', 'Shipyard', 'Buy & upgrade ships'], ['missions', '🎯', 'Missions', '27 operations'], ['alliance', '🤝', 'Alliance', 'Fleets & wars'], ['board', '🏆', 'Leaderboard', 'Rankings & salvage'], ['profile', '👤', 'Profile', 'Stats & achievements'], ['settings', '⚙', 'Settings', 'Controls, sound, graphics']];
+    p.innerHTML = `<h2>WELCOME, ${esc(m.username).toUpperCase()}</h2><div class="hint">Choose what you want to do. Nothing starts until you press Deploy.</div>
+      <button class="pri" id="home-play" style="width:100%;font-size:22px;padding:16px;margin:12px 0">▶ PLAY</button>
+      <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px">${tiles.map(([k, i, t, d]) => `<button class="tile" data-go="${k}" style="text-align:left;cursor:pointer"><div style="font-size:22px">${i}</div><b>${t}</b><div class="hint sm">${d}</div></button>`).join('')}
+      <button class="tile" id="home-tut" style="text-align:left;cursor:pointer"><div style="font-size:22px">❓</div><b>How to play</b><div class="hint sm">Replay the tutorial</div></button></div>
+      <div class="tag" style="margin-top:12px;font-size:12px">Developed by Sourabh Tilawat</div>`;
+    const go = (k) => { Audio.sfx('ui'); if (k === 'yard') this.showYard(); else this.showMenu(k); };
+    $('#home-play', p).onclick = () => go('deploy'); p.querySelectorAll('[data-go]').forEach((b) => (b.onclick = () => go(b.dataset.go)));
+    $('#home-tut', p).onclick = () => { document.querySelectorAll('.modal').forEach((x) => x.remove()); Tutorial.show(); };
+  }
   async p_deploy(p) {
     const m = this.me; const ow = m.owned.find((o) => o.shipId === m.activeShip); const def = SHIP_BY_ID[m.activeShip]; const rooms = (await this.run(api('/rooms'))) || [];
     const mis = (await this.run(api('/missions')))?.missions || []; this.missions = mis;

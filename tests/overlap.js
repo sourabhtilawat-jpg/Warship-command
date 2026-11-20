@@ -8,7 +8,7 @@ let bad = 0;
 for (const [name, w, h, touch] of SIZES) {
   const ctx = await b.newContext({ viewport: { width: w, height: h }, hasTouch: touch, isMobile: touch, deviceScaleFactor: 1 }); const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
   await p.addInitScript(() => localStorage.setItem('wc_tut', '1')); await p.goto('http://localhost:3197/'); await p.waitForSelector('#pg-solo'); await p.click('#pg-solo'); await p.waitForSelector('.tabs button[data-m=register]', { timeout: 20000 });
-  await p.click('.tabs button[data-m=register]'); await p.fill('#au-u', 'ov' + w); await p.fill('#au-p', 'secret1'); await p.click('#au-go'); await p.waitForSelector('#dl-go', { timeout: 20000 }); await p.click('#dl-go'); await p.waitForSelector('.modal', { state: 'detached' }); await p.waitForSelector('#d-go'); await p.click('#d-go');
+  await p.click('.tabs button[data-m=register]'); await p.fill('#au-u', 'ov' + w); await p.fill('#au-p', 'secret1'); await p.click('#au-go'); await p.waitForSelector('#dl-go', { timeout: 20000 }); await p.click('#dl-go'); await p.waitForSelector('.modal', { state: 'detached' }); await p.waitForSelector('#home-play'); await p.locator('#home-play').click({ timeout: 30000 }); await p.click('#d-go');
   await p.waitForFunction(() => window.__wc?.game?.ready, null, { timeout: 60000 }); await sleep(2500);
   const res = await p.evaluate(() => {
     const vw = innerWidth, vh = innerHeight; const root = document.querySelector('#hud') || document.body; const els = [];
