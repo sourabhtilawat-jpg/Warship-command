@@ -1,0 +1,14 @@
+node_modules
+client/dist
+client/dist-party
+dist-share
+desktop/app
+desktop/dist
+mobile/www/index.html
+mobile/android/app/build
+mobile/android/.gradle
+*.db
+*.db-wal
+*.db-shm
+data/
+tests/shots/

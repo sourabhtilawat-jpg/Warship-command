@@ -1,0 +1,111 @@
+import { Perf } from './perf.js';
+// Wraps a user-supplied GLB hull so it satisfies the same `parts` contract as the procedural factory
+// (turret pivots for aimTurrets, nav lights, night glass, animation mixer). Models are low-poly blockouts,
+// so they are stretched to the game's hull proportions and spaced out rather than uniformly scaled.
+// Also mounts the loadout's weapon GLBs on deck and puts animated sailors (officer, gunners, loaders, deck crew) aboard.
+import * as THREE from 'three';
+import { Models } from './models.js';
+import { slotLoadout } from '../../shared/data.js';
+
+const KIND = { A: 'Patrol_Gunboat', B: 'Frigate', C: 'destroyer', D: 'battle', E: 'carrier', F: 'sub' };
+const BY_ID = { viper: 'Patrol_Gunboat', sentinel: 'Patrol_Gunboat', hornet: 'Patrol_Gunboat', bulwark: 'Patrol_Gunboat', havoc: 'Corvette', tempest: 'Frigate', marlin: 'Littoral_Combat_Ship',
+  aegis: 'Guided_Missile_Destroyer', titan: 'Missile_Cruiser', sentry: 'Guided_Missile_Destroyer', bastion: 'Dreadnought', leviathan: 'Dreadnought',
+  corsair: 'Corvette', mercy: 'Hospital_Support_Ship', frostbreaker: 'Arctic_Icebreaker', valkyrie: 'Missile_Cruiser', landfall: 'Amphibious_Assault_Ship' };
+const HULLISH = /Hull$|^Deck$|Flight_Deck|Armoured_Deck|Stripe|Pressure/;   // nodes stretched along the length
+export const glbKind = (def) => { const k = BY_ID[def.id] || KIND[def.cat]; return k && Models.has(k) ? k : null; };
+
+// weapon id -> mount model (by ship length) and where on deck it goes: [forward fraction of L, side fraction of half-beam]
+const MOUNT = {
+  gun_small: (L) => (L < 50 ? 'Twin_Heavy_Machine_Gun' : L < 110 ? '25mm_Remote_Weapon_Station' : '30mm_Autocannon'),
+  cannon_sec: (L) => (L < 100 ? '76mm_Compact_Cannon' : '127mm_Naval_Cannon'), cannon_main: () => 'Dual_127mm_Turret', railgun: () => 'Naval_Railgun',
+  missile: (L) => (L < 70 ? '24_Round_Rocket_Pod' : 'VLS_8_Cell'), cruise: () => 'VLS_16_Cell', harpoon: () => 'Harpoon_Launcher',
+  torpedo: () => 'Triple_Torpedo_Tubes', depth: (L) => (L < 90 ? 'Depth_Charge_Rack' : 'AntiSub_Rocket_Launcher'),
+  aa_gun: (L) => (L < 110 ? 'Bofors_40mm' : 'Flak_Cannon'), ciws: (L) => (L < 150 ? 'Phalanx_CIWS' : 'Goalkeeper_CIWS'), laser: () => 'Laser_Defence_Turret', searam: () => 'SeaRAM_Launcher',
+};
+const GROUP = { gun_small: 'gun', cannon_sec: 'gun', cannon_main: 'gun', railgun: 'gun', missile: 'msl', cruise: 'msl', harpoon: 'msl', torpedo: 'sub', depth: 'sub', aa_gun: 'aa', ciws: 'aa', laser: 'aa', searam: 'aa' };
+const SLOTS = {
+  gun: [[0.2, 0.5], [0.2, -0.5], [-0.24, 0.5], [-0.24, -0.5], [0.06, 0.55], [0.06, -0.55]],
+  msl: [[0.04, 0.42], [0.04, -0.42], [-0.1, 0.42], [-0.1, -0.42], [0.14, 0.42], [0.14, -0.42]],
+  sub: [[-0.32, 0.55], [-0.32, -0.55], [-0.4, 0.55], [-0.4, -0.55]],
+  aa: [[0.32, 0.4], [-0.16, 0.52], [0.32, -0.4], [-0.16, -0.52], [-0.44, 0.3], [-0.44, -0.3]],
+};
+
+function mountWeapons(def, opts, hi, parts, L, B, s, deckY) {
+  const used = { gun: 0, msl: 0, sub: 0, aa: 0 }; const ms = s * 0.55;
+  for (const [w, n] of slotLoadout(def, opts.up)) {
+    const fn = MOUNT[w], grp = GROUP[w]; if (!fn || !grp) continue;
+    const key = fn(L); if (!Models.has(key)) continue;
+    const count = Math.max(1, Math.min(3, Math.ceil(n / 2)));
+    for (let i = 0; i < count && used[grp] < SLOTS[grp].length; i++) {
+      const [fz, sd] = SLOTS[grp][used[grp]++]; const made = Models.make(key); if (!made) continue;
+      const wrap = new THREE.Group(); wrap.rotation.y = Math.PI / 2; wrap.scale.setScalar(ms); wrap.add(made.scene);
+      wrap.position.set(sd * B * 0.5 * 0.7, deckY, -fz * L); hi.add(wrap);
+      const mx = new THREE.AnimationMixer(made.scene); for (const c of made.clips) { const a = mx.clipAction(c); a.play(); a.time = Math.random() * c.duration; }
+      (parts.mixers = parts.mixers || []).push(mx);
+      const T = made.scene.getObjectByName('Traverse_Turret'); if (T && grp !== 'sub') parts.turrets.push({ pivot: T, gun: T, bp: new THREE.Group(), len: 2 * ms, base: wrap.position.clone(), main: false, n: 1, mount: true });
+    }
+  }
+}
+
+/** Sailors: an officer on the bridge wing, gunner+loader pairs at the guns, deck crew along the rails. Cosmetic, client-only. */
+function addCrew(def, hi, parts, L, B, s, deckY) {
+  const cs = 0.8, group = new THREE.Group(); group.name = 'crew'; const mixers = []; let seed = 1; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const put = (key, x, z, ry) => {
+    if (!Models.has(key)) return; const made = Models.make(key); if (!made) return;
+    const o = new THREE.Group(); o.add(made.scene); o.scale.setScalar(cs); o.position.set(x, deckY, z); o.rotation.y = ry; group.add(o);
+    const mx = new THREE.AnimationMixer(made.scene); for (const c of made.clips) { const a = mx.clipAction(c); a.play(); a.time = rnd() * c.duration; a.timeScale = 0.8 + rnd() * 0.5; } mixers.push(mx);
+  };
+  const half = B * 0.5 * 0.62;
+  put('Naval_Officer', half * 0.5, L * 0.04, Math.PI * 0.5);
+  const guns = parts.turrets.filter((t) => !t.mount).slice(0, 3);
+  for (const t of guns) { const p = t.pivot.getWorldPosition(new THREE.Vector3()); hi.worldToLocal(p); put('Deck_Gunner', p.x + 1.9 * cs, p.z + 0.3, -Math.PI / 2); put('Cannon_Loader', p.x - 1.9 * cs, p.z - 0.3, Math.PI / 2); }
+  const n = Math.max(2, Math.min(10, Math.round(L / 28)));
+  for (let i = 0; i < n; i++) { const side = i % 2 ? 1 : -1; put('Deck_Crew', side * half * (0.75 + rnd() * 0.25), L * (0.4 - (i + 0.5) * (0.8 / n)), side > 0 ? -Math.PI / 2 : Math.PI / 2); }
+  hi.add(group); parts.crew = { group, mixers };
+}
+
+export function buildGlbBody(def, opts, hi, m, parts) {
+  const kind = glbKind(def); if (!kind) return false;
+  const made = Models.make(kind); if (!made) return false;
+  const { scene, clips } = made; const L = def.len, B = def.beam;
+  const bb = Models.box(kind); const mlen = bb.max.x - bb.min.x, mwid = bb.max.z - bb.min.z, mh = bb.max.y - bb.min.y;
+  const sBeam = B / mwid, sH = def.height / mh, s = Math.pow(sBeam, 0.7) * Math.pow(sH, 0.3);
+  const f = Math.max(1, (L / mlen) / s);                      // extra stretch along the length
+  const root = scene.getObjectByName('Hull_Animation_Root') || scene.getObjectByName('Floating_Hull_Root') || scene;
+  const mats = new Set(); let deckTop = 0.8;
+  for (const ch of root.children) {
+    if (ch.name === 'Shaped_Main_Hull' && ch.isMesh) { ch.geometry.computeBoundingBox(); const { min, max } = ch.geometry.boundingBox; const sy = (0.64 - min.y) / (max.y - min.y); ch.scale.y = sy; ch.position.y = min.y * (1 - sy); } // close the gap under the deck
+    ch.position.x *= f; if (HULLISH.test(ch.name)) { ch.scale.x *= f; if (/Deck/.test(ch.name) && ch.isMesh) { ch.geometry.computeBoundingBox(); deckTop = ch.position.y + ch.geometry.boundingBox.max.y; } }
+  }
+  scene.traverse((o) => { if (o.isMesh) { for (const mt of [].concat(o.material)) mats.add(mt); } });
+  for (const mt of mats) {
+    if (/Hull_(Painted|Armour)/.test(mt.name)) { mt.color.set(parts.paint || opts.paint || '#6b7480'); mt.roughness = 0.5; mt.metalness = 0.35; }
+    if (/Glass/.test(mt.name)) { mt.emissive = new THREE.Color(0xffd9a0); mt.emissiveIntensity = 0; m.glass = mt; }
+    mt.envMapIntensity = 1.0;
+  }
+  // animation: stretch position tracks the same way, random phase so a fleet isn't in lock-step
+  const fixed = clips.map((c) => { const k = c.clone(); for (const t of k.tracks) if (t.name.endsWith('.position')) for (let i = 0; i < t.values.length; i += 3) t.values[i] *= f; return k; });
+  const mixer = new THREE.AnimationMixer(scene);
+  for (const c of fixed) { const a = mixer.clipAction(c); a.play(); a.time = Math.random() * c.duration; }
+  // turrets: pivot (yaw, aimTurrets) -> turret ; barrels hang off a pitch group whose local X is the model's Z
+  const turrets = []; const list = []; scene.traverse((o) => { if (/Turret/.test(o.name) && o.parent) list.push(o); });
+  for (const T of list) {
+    const par = T.parent, pivot = new THREE.Group(); pivot.position.copy(T.position); T.position.set(0, 0, 0); par.add(pivot); pivot.add(T);
+    const barrels = T.children.filter((c) => c.isMesh);
+    const bpar = new THREE.Group(); bpar.rotation.y = Math.PI / 2; const bp = new THREE.Group(); const bin = new THREE.Group(); bin.rotation.y = -Math.PI / 2;
+    bpar.add(bp); bp.add(bin); for (const b of barrels) bin.add(b); T.add(bpar);
+    const main = L >= 90;
+    turrets.push({ pivot, gun: T, bp, len: 4 * s, base: new THREE.Vector3(pivot.position.x * s, pivot.position.y * s, pivot.position.z * s), main, n: barrels.length || 1 });
+  }
+  // model faces +X; game forward is -z
+  const wrap = new THREE.Group(); wrap.rotation.y = Math.PI / 2; wrap.scale.setScalar(s); wrap.add(scene); hi.add(wrap);
+  const draft = -bb.min.y * s; parts.dk = (bb.max.y * 0.35) * s; parts.glb = kind;
+  parts.turrets = turrets; parts.hU = Math.max(parts.hU, s * 1.5);
+  const nl = (mat, x, y, z) => { const o = new THREE.Mesh(new THREE.SphereGeometry(0.25 * Math.sqrt(L / 100), 6, 4), mat); o.position.set(x, y, z); hi.add(o); };
+  const ny = parts.dk + (bb.max.y * 0.5) * s; nl(m.lightR, -B * 0.5, ny, -L * 0.2); nl(m.lightG, B * 0.5, ny, -L * 0.2); nl(m.lightW, 0, bb.max.y * s * 0.95, L * 0.3);
+  parts.propellers = []; parts.draft = draft;
+  hi.updateMatrixWorld(true);
+  const deckY = deckTop * s;
+  if (kind !== 'sub') { mountWeapons(def, opts, hi, parts, L, B, s, deckY); if (opts.crew !== false && !Perf.on) addCrew(def, hi, parts, L, B, s, deckY); }
+  return { mixer };
+}

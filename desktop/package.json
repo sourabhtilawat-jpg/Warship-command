@@ -1,0 +1,25 @@
+{
+  "name": "warship-command-desktop",
+  "version": "1.0.0",
+  "description": "WARSHIP COMMAND - desktop build (offline solo + room-code multiplayer)",
+  "author": "Sourabh Tilawat",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "prepare-app": "node -e \"require('fs').mkdirSync('app',{recursive:true});require('fs').copyFileSync('../client/dist-party/index.html','app/index.html')\"",
+    "start": "npm run prepare-app && electron .",
+    "dist:win": "npm run prepare-app && electron-builder --win portable nsis --x64 --publish never"
+  },
+  "build": {
+    "appId": "com.warshipcommand.game",
+    "productName": "Warship Command",
+    "copyright": "Developed by Sourabh Tilawat",
+    "files": ["main.js", "app/**/*"],
+    "icon": "build/icon.png",
+    "directories": { "output": "dist" },
+    "win": { "target": ["portable", "nsis"], "artifactName": "WarshipCommand-${version}-${arch}.${ext}" },
+    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "artifactName": "WarshipCommand-Setup-${version}.${ext}" },
+    "portable": { "artifactName": "WarshipCommand-Portable-${version}.${ext}" }
+  },
+  "devDependencies": { "electron": "^33.2.0", "electron-builder": "^25.1.8" }
+}

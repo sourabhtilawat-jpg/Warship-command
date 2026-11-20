@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Warship Command</string>
+    <string name="title_activity_main">Warship Command</string>
+    <string name="package_name">com.warshipcommand.game</string>
+    <string name="custom_url_scheme">com.warshipcommand.game</string>
+</resources>

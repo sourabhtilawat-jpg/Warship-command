@@ -1,0 +1,118 @@
+// AI controllers: pirates, enemy fleets, convoy ships, boss.
+import { WEAPONS } from '../shared/data.js';
+import { wrapAngle } from '../shared/physics.js';
+import { ISLANDS, WORLD, inSafeZone, visibility } from '../shared/world.js';
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+function islandBlocked(x, z, margin) {
+  for (const i of ISLANDS) if (Math.hypot(x - i.x, z - i.z) < i.r * 0.85 + margin) return i;
+  return null;
+}
+/** Steer a desired heading around islands: probe ahead, deflect if blocked. */
+function avoid(ship, want) {
+  const s = ship.s, look = 90 + ship.def.len * 1.6 + Math.abs(s.spd) * 4;
+  const probe = (h) => { const fx = Math.sin(h), fz = -Math.cos(h); for (const f of [0.35, 0.7, 1]) { const px = s.x + fx * look * f, pz = s.z + fz * look * f; if (islandBlocked(px, pz, ship.def.beam) || Math.abs(px) > WORLD.half - 60 || Math.abs(pz) > WORLD.half - 60) return true; } return false; };
+  if (!probe(want)) return want;
+  for (let k = 1; k <= 6; k++) for (const sg of [1, -1]) { const h = want + sg * k * 0.4; if (!probe(h)) return h; }
+  return want + Math.PI * 0.5;
+}
+function steerTo(ship, hdgWant, thr, dt) {
+  const s = ship.s; const diff = wrapAngle(avoid(ship, hdgWant) - s.hdg);
+  ship.inp.rud = clamp(diff * 2.2, -1, 1);
+  ship.inp.thr = Math.abs(diff) > 1.2 ? thr * 0.4 : thr;
+  ship.inp.boost = false;
+}
+
+export function aiThink(room, ship, dt) {
+  if (!ship.alive) return;
+  const ai = ship.ai, s = ship.s;
+  if (ship.team === 'lifeboat') { ship.inp.thr = 0; return; }
+  if (ship.team === 'convoy') return convoyThink(room, ship, dt);
+  ai.scan -= dt;
+  if (ai.scan <= 0) { ai.scan = 0.6 + Math.random() * 0.5; ai.target = pickTarget(room, ship); }
+  const t = ai.target ? room.ships.get(ai.target) : null;
+  if (!t || !t.alive) return patrol(room, ship, dt);
+  const dx = t.s.x - s.x, dz = t.s.z - s.z, dist = Math.hypot(dx, dz);
+  const toT = Math.atan2(dx, -dz);
+  // weapon ranges
+  let maxR = 0; for (const w of ship.weapons) { const d = WEAPONS[w.id]; if (!d.auto && d.kind !== 'drone' && d.kind !== 'depth') maxR = Math.max(maxR, d.range); }
+  maxR = Math.min(maxR || 800, ship.def.sub ? 1100 : 2000);
+  const desired = ship.def.sub ? 650 : maxR * (ship.team === 'boss' ? 0.6 : 0.55);
+  const boss = ship.team === 'boss';
+  ai.phaseT -= dt;
+  if (boss && ai.phaseT <= 0) { ai.phaseT = 10 + Math.random() * 8; ai.mode = ai.mode === 'chase' ? 'broadside' : 'chase'; }
+  if (ship.def.sub) { ship.inp.depthTarget = dist < 1500 ? 25 : 40; }
+  let hd;
+  if (dist > desired * 1.15) hd = toT;
+  else if (dist < desired * 0.6) hd = toT + Math.PI;
+  else hd = toT + Math.PI / 2 * (ai.circle || (ai.circle = Math.random() < 0.5 ? 1 : -1));
+  if (boss && ai.mode === 'broadside' && dist < desired * 1.4) hd = toT + Math.PI / 2;
+  steerTo(ship, hd, ship.def.sub ? 0.6 : dist < desired * 0.7 ? 0.4 : 0.85, dt);
+  // fire
+  const lead = (WEAPONS.cannon_main.range ? 0 : 0);
+  const spdT = t.s.spd, tx = t.s.x + Math.sin(t.s.hdg) * spdT * (dist / 300) * 0.9, tz = t.s.z - Math.cos(t.s.hdg) * spdT * (dist / 300) * 0.9;
+  ship.aim = [tx, tz];
+  ai.fireDelay -= dt;
+  if (ai.fireDelay > 0) return;
+  const hpFrac = ship.hp / ship.maxHp;
+  let fired = false;
+  ship.lock = dist < 2400 ? t.id : 0;
+  for (let i = 0; i < ship.weapons.length; i++) {
+    const w = ship.weapons[i], d = WEAPONS[w.id];
+    if (d.auto || d.kind === 'aircraft') continue;
+    if (dist > d.range * 0.95) continue;
+    if (d.kind === 'depth' && !(t.def.sub && t.s.depth > 3 && dist < 220)) continue;
+    if (d.kind === 'torpedo' && (dist < 250)) continue;
+    if (d.kind === 'drone') continue;
+    if (boss) { const ph = hpFrac > 0.66 ? 1 : hpFrac > 0.33 ? 2 : 3; if (ph === 1 && d.kind !== 'gun') continue; if (ph === 2 && w.id === 'cruise') continue; }
+    if (room.fireWeapon(ship, i, ship.aim)) fired = true;
+  }
+  if (fired) ai.fireDelay = 0.2 + (1 - ship.aiLevel) * 0.8;
+}
+
+function pickTarget(room, ship) {
+  let best = 0, bd = 1e9;
+  const range = ship.team === 'boss' ? 3200 : Math.min(ship.st.radar, 2400);
+  const s = ship.s;
+  for (const t of room.ships.values()) {
+    if (!t.alive || t === ship) continue;
+    if (t.team !== 'player' && t.team !== 'convoy') continue;
+    if (ship.team === 'convoy') continue;
+    if (inSafeZone(t.s.x, t.s.z) && t.team === 'player') continue;
+    const d = Math.hypot(t.s.x - s.x, t.s.z - s.z);
+    const seeK = ship.def.hunter ? 1 : visibility(room.weather, s.x, s.z); // the Fog Wraith ignores fog
+    if (d > range * seeK * (1 - Math.max(0, Math.min(0.8, t.st.stealth)) * 0.5)) continue;
+    if (t.def.sub && t.s.depth > 4 && !(ship.def.sonar > 0 && d < ship.def.sonar * 0.35)) continue;
+    if (room.blocked(s, t.s)) continue;
+    if (t.team === 'convoy' && d > 1500) continue;
+    const score = d * (t.team === 'convoy' ? 0.8 : 1);
+    if (score < bd) { bd = score; best = t.id; }
+  }
+  return best;
+}
+
+function patrol(room, ship, dt) {
+  const ai = ship.ai, s = ship.s;
+  if (!ai.wp || Math.hypot(ai.wp[0] - s.x, ai.wp[1] - s.z) < 80 + ship.def.len * 0.4 || (ai.wpT -= dt) < 0) {
+    for (let k = 0; k < 12; k++) {
+      const a = Math.random() * 6.28, d = 150 + Math.random() * ship.patrolR;
+      const x = ship.homeX + Math.sin(a) * d, z = ship.homeZ - Math.cos(a) * d;
+      if (!islandBlocked(x, z, 40) && Math.abs(x) < WORLD.half - 100 && Math.abs(z) < WORLD.half - 100) { ai.wp = [x, z]; break; }
+    }
+    ai.wpT = 90;
+    if (!ai.wp) ai.wp = [ship.homeX, ship.homeZ];
+  }
+  const hd = Math.atan2(ai.wp[0] - s.x, -(ai.wp[1] - s.z));
+  steerTo(ship, hd, ship.def.sub ? 0.35 : 0.45, dt);
+  ship.firing = false; ship.lock = 0;
+}
+
+function convoyThink(room, ship, dt) {
+  const s = ship.s;
+  if (!ship.route || ship.arrived) { ship.inp.thr = 0; return; }
+  const wp = ship.route[ship.routeI];
+  const d = Math.hypot(wp[0] - s.x, wp[1] - s.z);
+  if (d < 120) { ship.routeI++; if (ship.routeI >= ship.route.length) { ship.arrived = true; ship.inp.thr = 0; return; } }
+  steerTo(ship, Math.atan2(wp[0] - s.x, -(wp[1] - s.z)), 0.9, dt);
+}

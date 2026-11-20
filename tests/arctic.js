@@ -1,0 +1,23 @@
+// Data-level checks for the expansion: new ships/weapons, Arctic map, icebergs, tides.
+import { SHIPS, WEAPONS, swapOptions } from '../shared/data.js';
+import { ISLANDS, WORLD, REGIONS, regionAt, localWeather, tideLevel, waveParams, inSafeZone } from '../shared/world.js';
+import { stepShip, newShipState } from '../shared/physics.js';
+let pass = 0, fail = 0; const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? '  ✔ ' : '  ✘ ') + m); };
+ok(SHIPS.length === 26 && new Set(SHIPS.map((s) => s.id)).size === 26, '26 unique ships');
+ok(SHIPS.every((s) => s.loadout.every(([w]) => WEAPONS[w])), 'every loadout weapon exists');
+for (const id of ['railgun', 'harpoon', 'laser', 'searam']) ok(!!WEAPONS[id], 'new weapon ' + id);
+const val = SHIPS.find((s) => s.id === 'valkyrie'); ok(swapOptions(val, 0).some((o) => o.id === 'railgun'), 'railgun offered as a refit on a large ship');
+ok(!swapOptions(SHIPS.find((s) => s.id === 'viper'), 0).some((o) => o.id === 'railgun'), 'railgun not offered on a patrol boat');
+ok(WORLD.half === 6000, 'world enlarged to 12 km');
+ok(new Set(ISLANDS.map((i) => i.id)).size === ISLANDS.length, 'island ids unique');
+const bergs = ISLANDS.filter((i) => i.kind === 'berg'); ok(bergs.length >= 60, bergs.length + ' icebergs');
+ok(bergs.every((b) => Math.abs(b.x) + b.r < WORLD.half && Math.abs(b.z) + b.r < WORLD.half), 'icebergs inside the world');
+ok(bergs.every((b) => !inSafeZone(b.x, b.z)), 'no iceberg inside a safe harbour');
+ok(regionAt(-3700, -3900).id === 'alley' && localWeather({ storm: 0, rain: 0, fog: 0, windDir: 0, windSpeed: 5 }, 0, -4700).cold === 1, 'Arctic regions are cold');
+ok(ISLANDS.some((i) => i.id === 'frost' && i.safe > 0), 'Frostbound Station is a safe harbour');
+let mx = 0; for (let t = 0; t < 2000; t += 3) mx = Math.max(mx, Math.abs(tideLevel(t, 1))); ok(mx > 1.2 && mx < 3, 'storm tide swings ' + mx.toFixed(2) + ' m');
+ok(waveParams(0, 1)[0].amp > 2.5, 'storm swell amplitude ' + waveParams(0, 1)[0].amp.toFixed(2) + ' m');
+const b0 = bergs[0], s = newShipState(b0.x, b0.z + b0.r + 30, 0); s.spd = 20; const def = SHIPS.find((x) => x.id === 'aegis'); let hit = 0;
+for (let i = 0; i < 200; i++) hit = Math.max(hit, stepShip(s, { thr: 1, rud: 0 }, { maxSpeed: def.speed, accel: def.accel, turn: def.turn }, def, 0.05, { sea: 0.2 }) || 0);
+ok(Math.hypot(s.x - b0.x, s.z - b0.z) >= b0.r * 0.82, 'ship cannot sail through an iceberg (hit ' + hit.toFixed(1) + ')');
+console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
