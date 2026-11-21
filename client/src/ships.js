@@ -6,6 +6,7 @@ import { Perf } from './perf.js';
 import { addDetail, navyOf, isNavyPaint } from './ship_detail.js';
 import { slotLoadout } from '../../shared/data.js';
 import { buildGlbBody, glbKind } from './ship_glb.js';
+import { Models } from './models.js';
 
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const cache = { tex: new Map(), mat: new Map() };
@@ -127,6 +128,7 @@ const mesh = (g, m, x = 0, y = 0, z = 0, shadow = true) => { const o = new THREE
 
 // ---------------------------------------------------------------- main factory
 export function buildShip(def, opts = {}) {
+  if (def.monster && Models.has(def.monster)) return buildMonster(def);
   const d = def.design, L = def.len, B = def.beam, hU = 6 * Math.pow(L / 100, 0.7), cu = Math.pow(L / 100, 0.5);
   const nv = navyOf(def); const paint = nv && isNavyPaint(opts.paint) ? nv.grey : opts.paint || (d.stripe ? '#' + d.stripe.toString(16).padStart(6, '0') : '#808080');
   const m = mats(def, paint);
@@ -153,6 +155,18 @@ export function buildShip(def, opts = {}) {
   const ship = { root, hi, parts, def, mats: m, paint, mixer: glb ? glb.mixer : null };
   setUpgrades(ship, opts.up || {});
   return ship;
+}
+
+// Sea monsters: the supplied GLB (Z-up, nose along +X) scaled to the def length. No hull, no turrets; animated procedurally in animateShip.
+function buildMonster(def) {
+  const made = Models.make(def.monster); const wrap = new THREE.Group(), tilt = new THREE.Group(); tilt.rotation.x = -Math.PI / 2; tilt.add(made.scene); wrap.rotation.y = Math.PI / 2; wrap.add(tilt);
+  const bb = new THREE.Box3().setFromObject(tilt); const ext = bb.max.x - bb.min.x || 1, s = def.len / ext; tilt.scale.setScalar(s); tilt.position.y = -bb.min.y * 0 + def.height * 0.12;
+  made.scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; for (const mt of [].concat(o.material)) { mt.envMapIntensity = 1.1; if (mt.emissive && /eye|glow|lure|light/i.test(mt.name || o.name)) { mt.emissive.setHex(0xffe08a); mt.emissiveIntensity = 2.2; } } } });
+  const hi = new THREE.Group(); hi.name = 'hi'; hi.add(wrap);
+  const parts = { turrets: [], rotors: [], windows: null, flag: null, propellers: [], lights: [], upg: new THREE.Group(), muzzles: [], sub: false, L: def.len, B: def.beam, hU: 6, monster: { tilt, wrap, ph: Math.random() * 6.28 } };
+  hi.add(parts.upg);
+  const lod = new THREE.LOD(); lod.addLevel(hi, 0); lod.addLevel(new THREE.Group(), Math.max(6000, def.len * 30));
+  return { root: lod, hi, parts, def, mats: null, paint: '#000', mixer: null };
 }
 
 function buildSurface(def, hi, m, parts, paint, hU, cu) {
@@ -284,6 +298,7 @@ export function setUpgrades(ship, up = {}) {
 const _wp = new THREE.Vector3();
 export function animateShip(ship, dt, t, opts = {}) {
   const { parts } = ship; if (ship.mixer && !Perf.on) ship.mixer.update(dt);
+  if (parts.monster) { const M = parts.monster, k = t * 0.9 + M.ph; M.tilt.rotation.z = Math.sin(k) * 0.05; M.tilt.rotation.y = Math.sin(k * 0.7) * 0.04; M.tilt.position.y = ship.def.height * (0.12 + 0.05 * Math.sin(k * 1.3)); const br = 1 + 0.018 * Math.sin(t * 2.2 + M.ph); M.wrap.scale.set(1, br, 1); return; }
   if (parts.mixers || parts.crew) { // weapon mounts + sailors only animate when the camera is close
     const near = !opts.cam || ship.hi.getWorldPosition(_wp).distanceTo(opts.cam) < (parts.crew ? 260 : 420) + (parts.L || 0) * 0.5;
     if (parts.crew) parts.crew.group.visible = near;
@@ -294,7 +309,7 @@ export function animateShip(ship, dt, t, opts = {}) {
   if (parts.flag) { const f = parts.flag, a = f.geometry.attributes.position, b = f.userData.base; for (let i = 0; i < a.count; i++) { const x = b[i * 3]; a.array[i * 3 + 2] = Math.sin(x * 2.4 - t * 6) * 0.18 * (Math.abs(x) / (f.geometry.parameters.width / 2 + 0.01)) + b[i * 3 + 2]; } a.needsUpdate = true; f.rotation.y = (opts.windYaw || 0); }
 }
 export function setNight(ship, k) {
-  const m = ship.mats; m.glass.emissiveIntensity = k * 1.6; m.lightR.color.setRGB(0.3 + 0.7 * k + 3 * k, 0, 0); m.lightG.color.setRGB(0, 0.3 + 0.7 * k + 3 * k, 0.3 * k); m.lightW.color.setScalar(0.3 + 0.7 * k + 3.5 * k);
+  const m = ship.mats; if (!m) return; m.glass.emissiveIntensity = k * 1.6; m.lightR.color.setRGB(0.3 + 0.7 * k + 3 * k, 0, 0); m.lightG.color.setRGB(0, 0.3 + 0.7 * k + 3 * k, 0.3 * k); m.lightW.color.setScalar(0.3 + 0.7 * k + 3.5 * k);
 }
 /** Rotate turrets toward a world aim point. ship heading h; turret yaw relative to hull. */
 export function aimTurrets(ship, aimX, aimZ, sx, sz, hdg, dt, range = 1500) {

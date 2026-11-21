@@ -18,6 +18,7 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 const r1 = (v) => Math.round(v * 10) / 10;
 const r2 = (v) => Math.round(v * 100) / 100;
 
+const PLAYER_SEE = 14000;
 export class Room {
   constructor(id, name, hub) {
     this.id = id; this.name = name; this.hub = hub;
@@ -97,8 +98,9 @@ export class Room {
     if (a.team === 'player' && t.team === 'player') {
       if (a.ally && a.ally === t.ally) return false;
       if (a.fleet && a.fleet === t.fleet) return false;
-      if (a.level < BEGINNER_LEVEL || t.level < BEGINNER_LEVEL) return false;      // beginner protection
       if (inSafeZone(a.s.x, a.s.z) || inSafeZone(t.s.x, t.s.z)) return false;     // safe naval bases
+      if (this.hub.party && !this.hub.noPvp) return true;                          // room-code games: everyone outside harbours is a free-for-all (friends can duel; /pvp off disables)
+      if (a.level < BEGINNER_LEVEL || t.level < BEGINNER_LEVEL) return false;      // beginner protection
       if (inPvpZone(t.s.x, t.s.z)) return true;
       return this.hub.atWar(a.ally, t.ally);
     }
@@ -146,15 +148,16 @@ export class Room {
         n = Math.min(n, def.reload < 0.5 ? 2 : 4); used = n;
         if (w.ammo < n) { n = w.ammo; used = n; }
         const v = shellSpeed(def.range, G);
-        const el = ballisticElevation(reach, v, G, ship.def.height * 0.55, 4);
         for (let i = 0; i < n; i++) {
-          const sp = (Math.random() - 0.5) * 2 * def.spread * spreadMul;
-          const hd = Math.atan2(ax, -az) + sp; // heading of shot
           const off = (i - (n - 1) / 2) * (ship.def.beam * 0.12);
+          const ox = s.x + fx * ship.def.len * 0.28 - fz * off, oz = s.z + fz * ship.def.len * 0.28 + fx * off;   // muzzle position: aim from HERE, not from the hull centre (big hulls overshot by up to 125 m)
+          let bx = aim[0] - ox, bz = aim[1] - oz; const bd = Math.hypot(bx, bz) || 1; bx /= bd; bz /= bd;
+          const el = ballisticElevation(Math.min(bd, def.range), v, G, ship.def.height * 0.55, 4);
+          const sp = (Math.random() - 0.5) * 2 * def.spread * spreadMul;
+          const hd = Math.atan2(bx, -bz) + sp; // heading of shot
           const el2 = el + (Math.random() - 0.5) * def.spread * 0.8 * spreadMul;
           const hx = Math.sin(hd), hz = -Math.cos(hd);
-          mk('shell', { x: s.x + fx * ship.def.len * 0.28 - fz * off, z: s.z + fz * ship.def.len * 0.28 + fx * off, y: ship.def.height * 0.55,
-            vx: hx * v * Math.cos(el2), vz: hz * v * Math.cos(el2), vy: v * Math.sin(el2), life: 12 });
+          mk('shell', { x: ox, z: oz, y: ship.def.height * 0.55, vx: hx * v * Math.cos(el2), vz: hz * v * Math.cos(el2), vy: v * Math.sin(el2), life: 12 });
         }
         break;
       }
@@ -279,7 +282,8 @@ export class Room {
       if (a.ally) DB.q.run('UPDATE alliances SET kills=kills+1, xp=xp+?, gold=gold+? WHERE id=?', isPvp ? 40 : 10, Math.round(gold * 0.05), a.ally);
     }
     this.missions.onKill(target, [...target.dmgBy.keys()]);
-    if (target.team === 'boss') { this.bossT = 420; this.hub.broadcastRoom(this, { t: 'chat', ch: 'sys', from: 'SYSTEM', text: '⚓ The IRON COLOSSUS has been destroyed! Rare rewards distributed.' }); }
+    if (target.team === 'boss' && target.def.monster) { this.monsterT = 300 + Math.random() * 240; this.hub.broadcastRoom(this, { t: 'chat', ch: 'sys', from: 'SYSTEM', text: `⚓ The ${target.def.name.toUpperCase()} has been slain! Rewards distributed.` }); }
+    else if (target.team === 'boss') { this.bossT = 420; this.hub.broadcastRoom(this, { t: 'chat', ch: 'sys', from: 'SYSTEM', text: '⚓ The IRON COLOSSUS has been destroyed! Rare rewards distributed.' }); }
   }
 
   persistShip(c, hpFrac) {
@@ -546,7 +550,7 @@ export class Room {
 
   // ------------------------------------------------------------------ ambient AI, boss, territories
   ambient(dt) {
-    this.ambientT -= dt; this.bossT -= dt;
+    this.ambientT -= dt; this.bossT -= dt; this.monsterT = (this.monsterT ?? 90) - dt;
     if (this.ambientT > 0) return; this.ambientT = 6;
     const count = (pred) => { let n = 0; for (const s of this.ships.values()) if (s.alive && pred(s)) n++; return n; };
     const pirates = count((s) => s.team === 'pirate' && !s.missionId && !s.roam);
@@ -579,6 +583,19 @@ export class Room {
     }
     if (this.clients.size > 0 && count((s) => s.team === 'enemy' && s.def.sub && !s.missionId) < 1 && Math.random() < 0.3) {
       this.spawnAI('enemy_sub', 'enemy', 1500 + rnd(-300, 300), -2400 + rnd(-200, 200), { patrolR: 600, aiLevel: 0.7, depth: 35 });
+    }
+    // sea monsters: one roams the open ocean at a time, far from harbours; it hunts captains that stray close
+    if (this.clients.size > 0 && this.monsterT <= 0 && !count((s) => s.def.monster && s.alive)) {
+      const ids = ['abyssal_angler', 'titan_crab', 'sea_serpent', 'kraken', 'ghost_leviathan']; const defId = ids[Math.floor(Math.random() * ids.length)];
+      const ps = [...this.clients.values()].map((c) => c.ship).filter((s) => s && s.alive);
+      for (let k = 0; k < 60; k++) {
+        const x = (Math.random() * 2 - 1) * (WORLD.half - 1500), z = (Math.random() * 2 - 1) * (WORLD.half - 1500);
+        if (ISLANDS.some((i) => Math.hypot(x - i.x, z - i.z) < i.r + 600) || inSafeZone(x, z) || ps.some((p) => Math.hypot(p.s.x - x, p.s.z - z) < 3800)) continue;
+        if (ps.length && Math.min(...ps.map((p) => Math.hypot(p.s.x - x, p.s.z - z))) > 9000) continue;     // keep it reasonably close to the action
+        const m = this.spawnAI(defId, 'boss', x, z, { patrolR: 1100, aiLevel: 0.85 }); this.monsterT = 600 + Math.random() * 300;
+        this.hub.broadcastRoom(this, { t: 'chat', ch: 'sys', from: 'SYSTEM', text: `⚠ A ${m.def.name.toUpperCase()} rises from the deep near (${Math.round(x)}, ${Math.round(z)})! Hunt it together for ${m.bounty?.gold ?? 0} gold.` }); break;
+      }
+      if (this.monsterT <= 0) this.monsterT = 30;
     }
     if (this.clients.size > 0 && this.bossT <= 0 && !count((s) => s.team === 'boss' && s.defId === 'iron_colossus')) {
       const b = this.spawnAI('iron_colossus', 'boss', -2300, -2300, { patrolR: 500, aiLevel: 0.9 });
@@ -663,6 +680,7 @@ export class Room {
     const out = new Map();
     for (const c of players) {
       const m = new Map(maps.get(c));
+      for (const c2 of players) if (c2 !== c && c2.ship.alive && (!c.blocked || !c.blocked.has(c2.p.id)) && Math.hypot(c.ship.s.x - c2.ship.s.x, c.ship.s.z - c2.ship.s.z) < PLAYER_SEE) m.set(c2.ship.id, 2); // other captains in the same room are always on your scope (AIS transponder) so you can find and fight each other
       for (const c2 of players) {
         if (c2 === c) continue;
         const same = (c.ship.ally && c.ship.ally === c2.ship.ally) || (c.ship.fleet && c.ship.fleet === c2.ship.fleet);

@@ -298,6 +298,17 @@ export class Game {
     }
     cam.userData.focus.set(S.x, 0, S.z);
   }
+  // Navigation beacon: a glowing running light on every other ship so you can always find them in rain, dusk and night (red = hostile, green = friendly, amber = unknown).
+  beacon(E, def, dm) {
+    const dark = Math.max(nightFactor(this.weather.tod), 1 - (this.weather.vis ?? 1) * 0.9, 0); const want = !E.dead && E.mesh?.root && (dark > 0.2 || dm > 600) && !(def.sub && E.d > 4);
+    if (!want) { if (E.bc) E.bc.visible = false; return; }
+    if (!E.bc) { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(255,255,255,0.7)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+      if (!this._bcTex) this._bcTex = new THREE.CanvasTexture(c); E.bc = new THREE.Sprite(new THREE.SpriteMaterial({ map: this._bcTex, color: 0xffffff, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, sizeAttenuation: false })); E.bc.renderOrder = 20; E.mesh.root.add(E.bc); E.bc.position.set(0, def.height * 1.05 / (E.mesh.root.scale.y || 1), 0); }
+    const col = E.r === 'e' ? 0xff3322 : E.r === 'a' || E.r === 'f' ? 0x44ff77 : 0xffc040; E.bc.material.color.setHex(col); E.bc.visible = true;
+    const pulse = 0.85 + 0.15 * Math.sin(this.t * 3 + E.id);
+    E.bc.scale.setScalar(clamp(0.022 + dm / 90000, 0.022, 0.05) * pulse * (dark > 0.2 ? 1 : 0.6));
+    E.bc.material.opacity = clamp(dark * 1.3 + (dm > 1200 ? 0.5 : 0.2), 0.3, 1);
+  }
   updateEnt(E, rt, dt, lw) {
     const b = E.buf; if (!b.length || !E.mesh) return; let a = b[0], c = b[b.length - 1]; let x, z, h, v, d;
     if (rt >= c.t) { const e = Math.min(0.3, rt - c.t); h = c.h; v = c.v; x = c.x + Math.sin(c.h) * c.v * e; z = c.z - Math.cos(c.h) * c.v * e; d = c.d; }
@@ -309,6 +320,7 @@ export class Game {
     if (E.mesh.parts?.turrets?.length) { if (this.t < E.aimUntil) { const aimX = x + Math.sin(E.aimDir) * 1000, aimZ = z - Math.cos(E.aimDir) * 1000; aimTurrets(E.mesh, aimX, aimZ, x, z, h, dt, 1500); } else aimTurrets(E.mesh, x + Math.sin(h) * 1000, z - Math.cos(h) * 1000, x, z, h, dt, 1500); }
     if (dm < 900 && E.mesh.parts?.rotors) { animateShip(E.mesh, dt, this.t, { spd: v, cam: this.camera.position }); }
     if (E.mesh.mats) setNight(E.mesh, nightFactor(this.weather.tod));
+    this.beacon(E, def, dm);
     if (dm < 1800) { this.wake(E.mesh, def, { x, z, hdg: h, spd: v, depth: d }, dt, E, lw); if (dm < 1200) this.stackSmoke(E.mesh, v, dt, E.dead); }
     if (E.fire || (E.hpf !== undefined && E.hpf < 0.35)) { if (Math.random() < dt * 14) this.fx.fire(x, def.height * 0.6, z, Math.max(0.6, def.len / 80)); if (Math.random() < dt * 5) this.fx.smokeTrail(x, def.height, z, def.len / 25); }
   }

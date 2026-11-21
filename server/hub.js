@@ -138,7 +138,7 @@ export class Hub {
       // ---- voice signalling (server validates every relay) ----
       case 'rtc': return this.relayRtc(c, m);
       case 'vstate': return this.voiceState(c, m);
-      case 'vpeers': return c.send({ t: 'vpeers', peers: this.peersFor(c) });
+      case 'vpeers': return c.send({ t: 'vpeers', r: this.proxR(), peers: this.peersFor(c) });
       case 'pcall': return this.privateCall(c, m);
       case 'block': { const id = m.pid | 0; if (id && id !== c.p.id) { c.blocked.add(id); DB.q.run('INSERT OR IGNORE INTO blocks(player_id,blocked_id) VALUES(?,?)', c.p.id, id); c.send({ t: 'voiceDrop', pid: id }); } return; }
       case 'unblock': { const id = m.pid | 0; c.blocked.delete(id); DB.q.run('DELETE FROM blocks WHERE player_id=? AND blocked_id=?', c.p.id, id); return; }
@@ -249,6 +249,7 @@ export class Hub {
     const now = Date.now(); if (now - c.lastChat < 700) return; c.lastChat = now;
     if (c.mutedUntil > DB.nowSec()) return c.send({ t: 'toast', msg: 'You are muted by moderation.', bad: 1 });
     let text = String(m.text || '').trim().slice(0, 200).replace(BAD, '****'); if (!text) return;
+    if (this.party && /^\/pvp\s+(on|off)$/i.test(text)) { if (c.p.username !== [...this.byPid.values()][0]?.p.username) return c.send({ t: 'toast', msg: 'Only the host can change PvP', bad: 1 }); this.noPvp = /off/i.test(text); for (const o of this.byPid.values()) o.send({ t: 'chat', ch: 'sys', from: 'SYSTEM', text: this.noPvp ? '☮ Player-vs-player is OFF' : '⚔ Player-vs-player is ON — captains can fight each other outside harbours' }); return; }
     const ch = ['global', 'alliance', 'fleet'].includes(m.ch) ? m.ch : 'global';
     const out = { t: 'chat', ch, from: c.p.username, pid: c.p.id, tag: c.ship?.tag || '', text };
     const targets = [...this.byPid.values()].filter((o) => {
@@ -268,12 +269,13 @@ export class Hub {
     if (a.blocked.has(b.p.id) || b.blocked.has(a.p.id)) return false;
     if (a.mutedUntil > DB.nowSec() || b.mutedUntil > DB.nowSec()) return false;
     if (!a.ship || !b.ship) return ch === 'private' && a.calls.has(b.p.id) && b.calls.has(a.p.id);
-    if (ch === 'prox') return a.room === b.room && Math.hypot(a.ship.s.x - b.ship.s.x, a.ship.s.z - b.ship.s.z) < 900;
+    if (ch === 'prox') return a.room === b.room && Math.hypot(a.ship.s.x - b.ship.s.x, a.ship.s.z - b.ship.s.z) < this.proxR();
     if (ch === 'alliance') return a.ship.ally && a.ship.ally === b.ship.ally;
     if (ch === 'fleet') return a.fleet && a.fleet === b.fleet;
     if (ch === 'private') return a.calls.has(b.p.id) && b.calls.has(a.p.id);
     return false;
   }
+  proxR() { return this.party ? 6000 : 900; }
   linked(a, b) { return ['prox', 'alliance', 'fleet', 'private'].some((ch) => this.canVoice(a, b, ch)); }
   relayRtc(c, m) {
     const to = this.byPid.get(m.to | 0); if (!to || !this.linked(c, to)) return;

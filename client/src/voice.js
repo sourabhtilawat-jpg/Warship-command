@@ -16,7 +16,7 @@ export const Voice = {
     if (this.inited) return; this.inited = true;
     try { this.ice = await api('/voice/config'); } catch { this.ice = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] }; }
     onMsg('rtc', (m) => this.onRtc(m));
-    onMsg('vpeers', (m) => this.syncPeers(m.peers || []));
+    onMsg('vpeers', (m) => { if (m.r) this.proxR = m.r; this.syncPeers(m.peers || []); });
     onMsg('vstate', (m) => { this.known.set(m.name, m.from); this.setTalking(m.from, m.name, m.ch, m.talking); });
     onMsg('voiceDrop', (m) => this.closePeer(m.pid));
     onMsg('pcallReq', (m) => { this.known.set(m.name, m.from); this.emit({ ...this, incoming: { pid: m.from, name: m.name } }); });
@@ -91,7 +91,7 @@ export const Voice = {
   applyGain(e) {
     if (!e.gain) return; let g = e.on && !this.deaf && !this.muted.has(e.pid) ? this.vol : 0;
     if (g && e.ch === 'prox') { // distance attenuation for proximity channel (positions only from entities we legitimately detect)
-      const p = this.posOf?.(e.pid), me = this.myPos; if (p && me) { const d = Math.hypot(p.x - me.x, p.z - me.z); g *= Math.max(0, 1 - d / 900) ** 1.3 * 0.9 + 0.1 * (d < 900 ? 1 : 0); if (e.pan) e.pan.pan.value = Math.max(-1, Math.min(1, Math.sin(Math.atan2(p.x - me.x, -(p.z - me.z)) - me.h) * 0.8)); } else g *= 0.6;
+      const p = this.posOf?.(e.pid), me = this.myPos; if (p && me) { const d = Math.hypot(p.x - me.x, p.z - me.z); const R = this.proxR || 900; g *= Math.max(0, 1 - d / R) ** 1.3 * 0.9 + 0.1 * (d < R ? 1 : 0); if (e.pan) e.pan.pan.value = Math.max(-1, Math.min(1, Math.sin(Math.atan2(p.x - me.x, -(p.z - me.z)) - me.h) * 0.8)); } else g *= 0.6;
     } else if (e.pan) e.pan.pan.value = 0;
     e.gain.gain.setTargetAtTime(g, Audio.ctx?.currentTime || 0, 0.03);
   },
