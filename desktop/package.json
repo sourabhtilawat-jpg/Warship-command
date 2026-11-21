@@ -8,7 +8,9 @@
   "scripts": {
     "prepare-app": "node -e \"require('fs').mkdirSync('app',{recursive:true});require('fs').copyFileSync('../client/dist-party/index.html','app/index.html')\"",
     "start": "npm run prepare-app && electron .",
-    "dist:win": "npm run prepare-app && electron-builder --win portable nsis --x64 --ia32 --publish never"
+    "dist:win": "npm run prepare-app && npm run dist:x64 && npm run dist:ia32",
+    "dist:x64": "electron-builder --win portable nsis --x64 --publish never -c.nsis.artifactName=WarshipCommand-Setup-${version}-64bit.${ext} -c.portable.artifactName=WarshipCommand-Portable-${version}-64bit.${ext}",
+    "dist:ia32": "electron-builder --win portable nsis --ia32 --publish never -c.nsis.artifactName=WarshipCommand-Setup-${version}-32bit.${ext} -c.portable.artifactName=WarshipCommand-Portable-${version}-32bit.${ext}"
   },
   "build": {
     "appId": "com.warshipcommand.game",
