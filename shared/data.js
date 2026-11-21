@@ -154,7 +154,7 @@ SHIPS.push(
     cost: { gold: 900000, tokens: 150 }, loadout: [['cannon_sec', 4], ['missile', 12], ['harpoon', 4], ['ciws', 3], ['laser', 2], ['drone', 3]], desc: 'Floating fortress with a hangar deck and a heavy missile screen.' }),
 );
 // Hull size: everything (physics, hits, models, camera) derives from len/beam/height, so scaling here keeps it all consistent.
-export const SIZE_MUL = 1.6;
+export const SIZE_MUL = 2.3;
 for (const sh of SHIPS) { sh.len = Math.round(sh.len * SIZE_MUL); sh.beam = +(sh.beam * SIZE_MUL).toFixed(1); sh.height = Math.round(sh.height * SIZE_MUL); }
 export const SHIP_BY_ID = Object.fromEntries(SHIPS.map((s) => [s.id, s]));
 export const CATEGORIES = { A: 'Patrol Boats', B: 'Frigates', C: 'Destroyers', D: 'Giant Warships', E: 'Aircraft Carriers', F: 'Submarines' };

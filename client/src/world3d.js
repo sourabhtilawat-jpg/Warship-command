@@ -183,7 +183,7 @@ export class World {
       const hk = HARBOUR[isl.id];
       if (hk && Models.has(hk)) { // swap the procedural boxes for the detailed harbour, sitting on a flattened, low island
         for (const c of [...g.children]) g.remove(c);                       // no island disc: the harbour is a free-standing quay complex on the water
-        const sc = (isl.r * 1.55) / 130, a0 = isl.seed * 0.9; const o = put(hk, g, 0, -3.2, 0, sc, sc, sc, a0); if (o) { const m = o.children[0]; m.rotation.x = -Math.PI / 2; m.traverse((c) => { if (c.name === 'ocean') c.visible = false; if (c.isMesh && c.material) { c.material.vertexColors = true; c.material.roughness = 0.85; c.material.metalness = 0.1; c.material.color.setScalar(0.62); c.material.needsUpdate = true; } }); }
+        const sc = (isl.r * 4.6) / 130, a0 = isl.seed * 0.9; const o = put(hk, g, 0, -3.2, 0, sc, sc, sc, a0); if (o) { const m = o.children[0]; m.rotation.x = -Math.PI / 2; m.traverse((c) => { if (c.name === 'ocean') c.visible = false; if (c.isMesh && c.material) { c.material.vertexColors = true; c.material.roughness = 0.85; c.material.metalness = 0.1; c.material.color.setScalar(0.62); c.material.needsUpdate = true; } }); }
         continue;
       }
       const key = MT[isl.id] || (isl.kind === 'glacier' ? (isl.seed % 2 ? 'single' : 'twin') : null);
