@@ -138,7 +138,7 @@ export class World {
     const d = Math.hypot(x, z) / i.r, k = Math.max(0, 1 - Math.pow(d / 0.95, 2));
     let n = fbm(x / 70 + i.seed, z / 70 + i.seed * 1.7, i.seed);
     let h = i.h * Math.pow(k, 1.15) * (0.55 + 0.9 * n);
-    if (i.kind === 'base' || i.kind === 'port' || i.kind === 'shipyard') { const flat = 1 - smooth(0.32, 0.72, d); h = lerp(h, HARBOUR[i.id] && Models.has(HARBOUR[i.id]) ? 0.1 : 5.5, flat); }
+    if (i.kind === 'base' || i.kind === 'port' || i.kind === 'shipyard') { const flat = 1 - smooth(0.32, 0.72, d); h = lerp(h, HARBOUR[i.id] && Models.has(HARBOUR[i.id]) ? 5.5 : 5.5, flat); }
     if (i.kind === 'oil') return -50;
     return h - 6 * (1 - k) * (1 - k) - 3 * (1 - k);
   }
@@ -160,7 +160,7 @@ export class World {
       for (let v = 0; v < p.count; v++) {
         const x = p.getX(v), z = p.getZ(v), h = this.terrainHeight(isl, x, z); p.setY(v, h);
         const d = Math.hypot(x, z) / isl.r, n = fbm(x / 25 + 3, z / 25, isl.seed);
-        if (isl.ice && !(isl.kind === 'base' && d < 0.45)) C.setRGB(0.84 + n * 0.1, 0.9 + n * 0.06, 0.97 - n * 0.02); else if (h < 1.5) C.setRGB(0.78, 0.7, 0.5); else if (isl.kind === 'base' || isl.kind === 'port' || isl.kind === 'shipyard') C.setRGB(0.45 + n * 0.1, 0.48 + n * 0.1, 0.46); else if (h < 8) C.setRGB(0.32 + n * 0.1, 0.5 + n * 0.12, 0.2); else if (h < isl.h * 0.55) C.setRGB(0.22 + n * 0.1, 0.38 + n * 0.1, 0.16); else if (h < isl.h * 0.8 || isl.h < 120) C.setRGB(0.42 + n * 0.1, 0.4 + n * 0.08, 0.38); else C.setRGB(0.92, 0.94, 0.97);
+        if (isl.ice && !(isl.kind === 'base' && d < 0.45)) C.setRGB(0.84 + n * 0.1, 0.9 + n * 0.06, 0.97 - n * 0.02); else if (HARBOUR[isl.id] && Models.has(HARBOUR[isl.id])) { if (d < 0.8) C.setRGB(0.13 + n * 0.03, 0.14 + n * 0.03, 0.14 + n * 0.03); else C.setRGB(0.55, 0.5, 0.36); } else if (h < 1.5) C.setRGB(0.78, 0.7, 0.5); else if (isl.kind === 'base' || isl.kind === 'port' || isl.kind === 'shipyard') C.setRGB(0.45 + n * 0.1, 0.48 + n * 0.1, 0.46); else if (h < 8) C.setRGB(0.32 + n * 0.1, 0.5 + n * 0.12, 0.2); else if (h < isl.h * 0.55) C.setRGB(0.22 + n * 0.1, 0.38 + n * 0.1, 0.16); else if (h < isl.h * 0.8 || isl.h < 120) C.setRGB(0.42 + n * 0.1, 0.4 + n * 0.08, 0.38); else C.setRGB(0.92, 0.94, 0.97);
         if (isl.kind === 'enemy' && h > 3 && h < 25) C.multiplyScalar(0.7);
         col[v * 3] = C.r; col[v * 3 + 1] = C.g; col[v * 3 + 2] = C.b;
       }
@@ -183,7 +183,7 @@ export class World {
       const hk = HARBOUR[isl.id];
       if (hk && Models.has(hk)) { // swap the procedural boxes for the detailed harbour, sitting on a flattened, low island
         const terr = g.children.find((c) => c.isMesh); for (const c of [...g.children]) if (c !== terr) g.remove(c);
-        const sc = (isl.r * 1.55) / 130, a0 = isl.seed * 0.9; const o = put(hk, g, 0, 1.0, 0, sc, sc, sc, a0); if (o) { const m = o.children[0]; m.rotation.x = -Math.PI / 2; m.traverse((c) => { if (c.name === 'ocean') c.visible = false; if (c.isMesh && c.material) { c.material.vertexColors = true; c.material.roughness = 0.8; c.material.metalness = 0.15; c.material.needsUpdate = true; } }); }
+        const sc = (isl.r * 1.55) / 130, a0 = isl.seed * 0.9; const o = put(hk, g, 0, 5.6, 0, sc, sc, sc, a0); if (o) { const m = o.children[0]; m.rotation.x = -Math.PI / 2; m.traverse((c) => { if (c.name === 'ocean') c.visible = false; if (c.isMesh && c.material) { c.material.vertexColors = true; c.material.roughness = 0.85; c.material.metalness = 0.1; c.material.color.setScalar(0.62); c.material.needsUpdate = true; } }); }
         continue;
       }
       const key = MT[isl.id] || (isl.kind === 'glacier' ? (isl.seed % 2 ? 'single' : 'twin') : null);
