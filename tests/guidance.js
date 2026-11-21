@@ -17,9 +17,16 @@ const r = await p.evaluate(async () => {
   g.cine.cool = 0; g.slowMo(1.2, 0.25); await sleep(500); out.slowScale = g.timeScale; out.bars = document.body.classList.contains('cine'); for (let i = 0; i < 60 && g.cine.t > 0; i++) await sleep(250); out.after = g.timeScale; out.barsAfter = document.body.classList.contains('cine');
   g.settings.cinematic = false; g.cine.cool = 0; g.slowMo(1, 0.2); out.disabled = g.cine.t <= 0; g.settings.cinematic = true;
   const big = me.you.mhp * 0.4; g.cine.cool = 0; g.handleEvent({ k: 'hit', t: me.id, a: 9001, d: big, c: 0, x: me.S.x, y: 5, z: me.S.z }); out.bigHit = g.cine.t > 0;
+  // aim assist: a moving enemy slightly off the crosshair gets a lead-point aim; one far off the crosshair does not
+  const cam = g.camera, d = cam.up.clone(); cam.getWorldDirection(d); const sel = me.you.wp[g.sel], range = 700;
+  const place = (off) => { const L = Math.atan2(d.x, -d.z) + off, R = 450; return { x: cam.position.x + Math.sin(L) * R, z: cam.position.z - Math.cos(L) * R }; };
+  const near = place(0.03); g.ents.set(9002, { id: 9002, r: 'e', n: 'T', last: { x: near.x, z: near.z }, x: near.x, z: near.z, h: 0, v: 14, def: { height: 12 } });
+  const a1 = g.aimAssist(me, cam, d, range, sel); out.assist = !!a1 && a1[2] === 9002 && Math.abs(a1[0] - near.x) + Math.abs(a1[1] - near.z) > 1; g.ents.delete(9002);
+  const far = place(0.6); g.ents.set(9003, { id: 9003, r: 'e', n: 'T', last: { x: far.x, z: far.z }, x: far.x, z: far.z, h: 0, v: 14, def: { height: 12 } }); out.noAssist = !g.aimAssist(me, cam, d, range, sel); g.ents.delete(9003);
   return out; });
 ok(r.arrow, 'attacker arrow appears around the crosshair'); ok(/HIT FROM \d{3}° [NESW]{1,2} · Pirate Raider · 600 m/.test(r.banner) && r.bannerOn, `banner shows bearing, name, range ("${r.banner}")`);
 ok(/UNSEEN/.test(r.unseen), 'unseen attacker is reported honestly'); ok(r.slowScale < 0.6 && r.bars, `slow-mo engages (time scale ${r.slowScale?.toFixed(2)}, letterbox on)`);
 ok(r.after === 1 && !r.barsAfter, 'time returns to normal and bars retract'); ok(r.disabled, 'settings toggle disables slow-mo'); ok(r.bigHit, 'a heavy hit on you triggers slow-mo');
+ok(r.assist, 'aim assist leads a moving enemy near the crosshair'); ok(r.noAssist, 'aim assist ignores enemies far from the crosshair');
 ok(errs.length === 0, 'no page errors ' + errs.join('|'));
 await b.close(); srv.close(); console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

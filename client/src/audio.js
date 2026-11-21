@@ -8,6 +8,11 @@ export const Audio = {
     if (this.ctx) { this.ctx.resume?.(); return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
     const c = this.ctx = new AC();
+    // keep the context alive: Android/iOS can suspend or 'interrupt' it (audio-focus loss, screen recorder, call, app switch) and it stays silent until resumed
+    const wake = () => { if (this.ctx && this.ctx.state !== 'running' && this.ctx.state !== 'closed') this.ctx.resume?.().catch?.(() => {}); };
+    c.onstatechange = () => { this.lastState = c.state; wake(); };
+    for (const ev of ['pointerdown', 'touchstart', 'keydown']) addEventListener(ev, wake, { passive: true });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); }); this.wakeTimer = setInterval(wake, 1500);
     this.master = c.createGain(); this.master.connect(c.destination);
     this.sfxG = c.createGain(); this.sfxG.connect(this.master);
     this.musG = c.createGain(); this.musG.connect(this.master);
@@ -37,7 +42,7 @@ export const Audio = {
   src(type = 'white', loop = true) { const s = this.ctx.createBufferSource(); s.buffer = this.noise[type]; s.loop = loop; return s; },
   startAmbient() {
     const c = this.ctx; const mk = (type, ftype, f, q = 0.7) => { const s = this.src(type), fl = c.createBiquadFilter(), g = c.createGain(); fl.type = ftype; fl.frequency.value = f; fl.Q.value = q; g.gain.value = 0; s.connect(fl); fl.connect(g); g.connect(this.sfxG); s.start(); return { g, fl }; };
-    const ocean = mk('brown', 'lowpass', 500), wind = mk('pink', 'bandpass', 600, 0.5), rain = mk('white', 'highpass', 3000), engine = mk('brown', 'lowpass', 140);
+    const ocean = mk('brown', 'lowpass', 500), wind = mk('pink', 'bandpass', 600, 0.5), rain = mk('pink', 'bandpass', 2600, 0.35), engine = mk('brown', 'lowpass', 140);
     const o1 = c.createOscillator(), o2 = c.createOscillator(), og = c.createGain(); o1.type = 'sawtooth'; o2.type = 'square'; og.gain.value = 0; const ofl = c.createBiquadFilter(); ofl.type = 'lowpass'; ofl.frequency.value = 200;
     o1.connect(ofl); o2.connect(ofl); ofl.connect(og); og.connect(this.sfxG); o1.start(); o2.start();
     const alarm = c.createOscillator(), ag = c.createGain(); alarm.type = 'square'; alarm.frequency.value = 520; ag.gain.value = 0; alarm.connect(ag); ag.connect(this.sfxG); alarm.start();
@@ -50,9 +55,9 @@ export const Audio = {
     const uw = s.underwater ? 0.35 : 1;
     A.ocean.g.gain.setTargetAtTime((0.10 + 0.22 * s.sea) * (s.underwater ? 0.7 : 1), t, k); A.ocean.fl.frequency.setTargetAtTime(s.underwater ? 180 : 420 + 500 * s.sea, t, k);
     const bz = s.bliz || 0; A.wind.g.gain.setTargetAtTime(0.05 + 0.2 * s.wind + 0.22 * bz, t, k); A.wind.fl.frequency.setTargetAtTime(300 + 900 * s.wind + 700 * bz + 120 * Math.sin(t * 0.7) + 220 * bz * Math.sin(t * 2.3), t, 0.3);
-    A.rain.g.gain.setTargetAtTime(s.rain * 0.12 * uw, t, k);
+    A.rain.g.gain.setTargetAtTime(s.rain * 0.035 * uw, t, k); // rain was masking everything: ~1/3 of the old level
     if (A.s_ocean) A.s_ocean.gain.setTargetAtTime((0.10 + 0.30 * s.sea) * (s.underwater ? 0.4 : 1), t, k);
-    if (A.s_wind) A.s_wind.gain.setTargetAtTime((0.03 + 0.35 * s.wind + 0.4 * bz) * uw, t, k);
+    if (A.s_wind) A.s_wind.gain.setTargetAtTime((0.03 + 0.22 * s.wind + 0.25 * bz) * uw, t, k);
     const sf = Math.abs(s.speedFrac); A.engine.g.gain.setTargetAtTime(0.25 + 0.5 * sf, t, k); A.engine.fl.frequency.setTargetAtTime(90 + 200 * sf, t, k);
     const base = s.engineBase || 40; A.o1.frequency.setTargetAtTime(base * (1 + sf * 1.6), t, 0.2); A.o2.frequency.setTargetAtTime(base * 0.5 * (1 + sf * 1.6), t, 0.2); A.og.gain.setTargetAtTime(0.03 + 0.06 * sf, t, k);
     A.ag.gain.setTargetAtTime(s.lowHp ? 0.04 : 0, t, 0.05); if (s.lowHp) A.alarm.frequency.setValueAtTime(Math.floor(t * 2.5) % 2 ? 520 : 390, t);

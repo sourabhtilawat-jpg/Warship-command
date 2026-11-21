@@ -10,7 +10,7 @@ import { Markers } from './markers.js';
 import { buildShip, animateShip, setNight, aimTurrets, setUpgrades, disposeShip } from './ships.js';
 import { WEAPONS, G } from '../../shared/data.js';
 import { DEF_BY_ID } from '../../shared/ai_defs.js';
-import { effectiveStats, stepShip, newShipState, wrapAngle } from '../../shared/physics.js';
+import { effectiveStats, stepShip, newShipState, wrapAngle, shellSpeed } from '../../shared/physics.js';
 import { localWeather, nightFactor, waveParams, ISLANDS, ISLAND_BY_ID } from '../../shared/world.js';
 import { Net, send, onMsg } from './net.js';
 import { Hud, TacticalMap } from './hud.js';
@@ -160,6 +160,8 @@ export class Game {
         if (me && ev.a === me.id) this.myHit.set(ev.t, this.t);
         if (me && ev.t === me.id) { if (me.you && ev.d >= me.you.mhp * 0.3) this.slowMo(1.0, 0.3); this.onHitMe(ev, me); this.dmgFlash = Math.min(1, 0.3 + ev.d / 400); fx.shake = Math.max(fx.shake, Math.min(1, ev.d / 300)); }
         if (me && ev.a === me.id) { Callouts.say('hit'); this.hitMark = 0.25; this.addFloater(ev.x, ev.y + 8, ev.z, String(ev.d), ev.c ? '#ffb020' : '#fff'); } break; }
+      case 'ram': { const big = clamp(ev.v / 18, 0.4, 2.5); fx.explosion(ev.x, 3, ev.z, 0.5 * big, false); for (let i = 0; i < 14; i++) fx.add.add(ev.x, 4, ev.z, fx.rnd(22), 3 + Math.random() * 16, fx.rnd(22), 0.3, 0.9, 0.15, [1, 0.85, 0.4, 1], [1, 0.3, 0, 0], 16, 0.3);
+        Audio.sfx('groan', { x: ev.x, y: 3, z: ev.z }, big); Audio.sfx('hit', { x: ev.x, y: 3, z: ev.z }, big); if (me && (ev.a === me.id || ev.b === me.id)) { fx.shake = Math.max(fx.shake, Math.min(1, 0.25 + ev.v / 30)); this.threat.say(`COLLISION · impact ${ev.v} m/s`, 2); } break; }
       case 'sink': { if (me && ev.id === me.id) { Callouts.say('abandon'); this.slowMo(2.6, 0.2, true); } else if (me && this.t - (this.myHit.get(ev.id) ?? -99) < 2.5 && dist(ev.x, ev.z) < 2500) this.slowMo(1.8, 0.25); this.flashAt(ev.x, 12, ev.z, 5000); fx.explosion(ev.x, 8, ev.z, 3, false); fx.debris(ev.x, 8, ev.z, 20, 2); Audio.sfx('sink', { x: ev.x, y: 0, z: ev.z }, 1); Audio.sfx('expl', { x: ev.x, y: 5, z: ev.z }, 3, dist(ev.x, ev.z)); break; }
       case 'ping': { this.hud.ping.push({ x: ev.x, z: ev.z, t: performance.now() / 1000 }); Audio.sfx('ping', { x: ev.x, y: -5, z: ev.z }, 1); break; }
       case 'lt': { this.world.strike(ev.x, ev.z); Audio.sfx('thunder', { x: ev.x, y: 100, z: ev.z }, 1, dist(ev.x, ev.z));
@@ -238,6 +240,7 @@ export class Game {
     const dir = cam.getWorldDirection(tmpV2); let ax, az; const sel = me.you?.wp?.[this.sel]; const maxR = sel ? WEAPONS[sel.id].range : 1500;
     if (dir.y < -0.012) { const k = -cam.position.y / dir.y; ax = cam.position.x + dir.x * k; az = cam.position.z + dir.z * k; const d = Math.hypot(ax - S.x, az - S.z); if (d > maxR * 1.15) { ax = S.x + (ax - S.x) / d * maxR * 1.15; az = S.z + (az - S.z) / d * maxR * 1.15; } }
     else { const h = Math.hypot(dir.x, dir.z) || 1; ax = S.x + dir.x / h * maxR; az = S.z + dir.z / h * maxR; }
+    if (this.settings.aimAssist !== false) { const as = this.aimAssist(me, cam, dir, maxR, sel); if (as) { ax = as[0]; az = as[1]; this.assistId = as[2]; } else this.assistId = 0; }
     this.aim = [ax, az]; aimTurrets(me.mesh, ax, az, S.x, S.z, S.hdg, dt, maxR);
     animateShip(me.mesh, dt, this.t, { spd: S.spd, cam: cam.position }); setNight(me.mesh, nightFactor(w.tod));
     this.wake(me.mesh, def, S, dt, me, lw); this.stackSmoke(me.mesh, S.spd, dt, !me.alive);
@@ -357,6 +360,20 @@ export class Game {
     const c = this.cine; if (this.settings.cinematic === false) return; if (!force && (c.cool > 0 || c.t > 0)) return; c.t = c.dur = dur; c.k = k; c.cool = dur + 7; document.body.classList.add('cine');
   }
   cineTick(dt) { const c = this.cine; if (c.cool > 0) c.cool -= dt; if (c.t > 0) { c.t -= dt; const u = c.t / c.dur, e = Math.min(1, u * 5, (1 - u) * 6 + 0.25); this.timeScale = 1 - (1 - c.k) * Math.max(0, Math.min(1, e)); if (c.t <= 0) { this.timeScale = 1; document.body.classList.remove('cine'); } } }
+  // Aim assist: if a hostile is near the crosshair (or locked) and in range, aim at its lead point — shells land where it will be.
+  aimAssist(me, cam, dir, maxR, sel) {
+    const W = sel && WEAPONS[sel.id]; if (!W || W.auto || W.kind === 'depth' || W.kind === 'drone') return null; const S = me.S, lockId = me.you?.lock; let best = null, bs = 1e9;
+    for (const E of this.ents.values()) {
+      if (E.dead || !E.last || E.r !== 'e' && E.id !== lockId) continue; const x = E.x ?? E.last.x, z = E.z ?? E.last.z; if (x === undefined) continue;
+      const dx = x - S.x, dz = z - S.z, dist = Math.hypot(dx, dz); if (dist > W.range * 1.02 || dist < 20) continue;
+      const cx = x - cam.position.x, cy = (E.def?.height || 8) * 0.35 - cam.position.y, cz = z - cam.position.z, cl = Math.hypot(cx, cy, cz) || 1;
+      const ang = Math.acos(Math.max(-1, Math.min(1, (cx * dir.x + cy * dir.y + cz * dir.z) / cl))); const lim = E.id === lockId ? 0.35 : 0.09 + 0.0000; // ~5° of the crosshair, wider for a locked target
+      const sc = ang - (E.id === lockId ? 0.05 : 0); if (ang < lim && sc < bs) { bs = sc; best = { E, dist, x, z }; }
+    }
+    if (!best) return null; const { E, x, z } = best; const sp = W.kind === 'gun' ? shellSpeed(W.range, G) : (W.speed || 200); let t = best.dist / sp, lx = x, lz = z; const v = E.v || 0, h = E.h || 0;
+    for (let i = 0; i < 3; i++) { lx = x + Math.sin(h) * v * t; lz = z - Math.cos(h) * v * t; t = Math.hypot(lx - S.x, lz - S.z) / sp; }
+    return [lx, lz, E.id];
+  }
   onHitMe(ev, me) { // who hit me, and from where
     const A = ev.a && this.ents.get(ev.a), lf = ev.a && this.lastFire.get(ev.a); const pos = A?.last ? { x: A.last.x, z: A.last.z } : lf && this.t - lf.t < 12 ? lf : null;
     if (!pos || !me.S) { this.threat.say('HIT BY UNSEEN ENEMY — check radar / sonar'); return; }

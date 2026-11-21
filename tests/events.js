@@ -79,7 +79,7 @@ console.log('— ice floes slow ships; icebreaker smashes them');
   const snap = A.room.hazards.nearFloes(A.me.s); ok(snap.length === 1 && snap[0].length === 6, 'floes ship to the client as compact tuples'); }
 
 console.log('— floes drift with the wind and stay in their field');
-{ const { room } = setup('viper', 0, 0); const f = room.hazards.floes.find((x) => x.alive); const x0 = f.x, z0 = f.z; room.weather.windSpeed = 20; run(room, 120); ok(Math.hypot(f.x - x0, f.z - z0) > 5, 'floe moved ' + Math.round(Math.hypot(f.x - x0, f.z - z0)) + ' m');
+{ const { room } = setup('viper', 0, 0); const f = room.hazards.floes.find((x) => x.alive); f.nx = 0; f.nz = 0; const x0 = f.x, z0 = f.z; room.weather.windSpeed = 20; room.wtarget.windSpeed = 20; run(room, 120); ok(Math.hypot(f.x - x0, f.z - z0) > 5, 'floe moved ' + Math.round(Math.hypot(f.x - x0, f.z - z0)) + ' m');
   const [cx, cz, R] = f.field; run(room, 600); ok(Math.hypot(f.x - cx, f.z - cz) < R * 1.3, 'floe stayed near its field'); ok(room.hazards.floes.length >= 40, room.hazards.floes.length + ' floes in the Arctic'); }
 
 console.log('— rogue wave');

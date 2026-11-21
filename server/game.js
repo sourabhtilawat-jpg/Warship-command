@@ -1,4 +1,5 @@
 // Authoritative game simulation: one Room = one ocean server instance.
+import { collideShips } from './collide.js';
 import { WEAPONS, ARMOR_TYPES, G, BEGINNER_LEVEL, levelFromXp, slotLoadout } from '../shared/data.js';
 import { DEF_BY_ID } from '../shared/ai_defs.js';
 import { stepShip, effectiveStats, newShipState, ballisticElevation, shellSpeed, wrapAngle } from '../shared/physics.js';
@@ -64,6 +65,9 @@ export class Room {
     ship.sel = Math.max(0, ship.weapons.findIndex((w) => !WEAPONS[w.id].auto));
     if (ship.kind === 'ai') ship.ai = { target: 0, scan: Math.random(), wp: null, phaseT: 0, mode: 'chase', fireDelay: 0 };
     this.ships.set(ship.id, ship);
+    if (o.kind === 'player' && inSafeZone(o.x ?? 0, o.z ?? 0)) { // never deploy into the pirates that killed you: clear hostile AI camping the harbour
+      for (const t of [...this.ships.values()]) if (t.kind === 'ai' && (t.team === 'pirate' || t.team === 'enemy') && !t.missionId && Math.hypot(t.s.x - ship.s.x, t.s.z - ship.s.z) < 1800) this.removeShip(t);
+    }
     return ship;
   }
   removeShip(ship) { this.ships.delete(ship.id); for (const p of this.projs.values()) if (p.tgt === ship.id) p.tgt = 0; }
@@ -287,6 +291,7 @@ export class Room {
     const dt = DT; this.time += dt; this.tickN++;
     this.updateWeather(dt);
     for (const ship of this.ships.values()) this.stepOne(ship, dt);
+    collideShips(this, dt);
     this.stepProjectiles(dt);
     this.missions.tick(dt);
     this.hazards.tick(dt);
@@ -699,7 +704,7 @@ export class Room {
       const you = {
         x: r2(s.x), z: r2(s.z), h: r2(s.hdg), v: r2(s.spd), sl: r2(s.slip), om: r2(s.omega), d: r1(s.depth), bo: r1(s.boost),
         hp: Math.round(me.hp), mhp: Math.round(me.maxHp), ar: Math.round(me.st.armor), cp: me.comps, fire: me.fireT > 0 ? 1 : 0,
-        wp: me.weapons.map((x) => ({ id: x.id, a: x.ammo, m: x.max, rd: Math.max(0, r2(x.ready - this.time)) })),
+        wp: me.weapons.map((x) => ({ id: x.id, a: Math.floor(x.ammo + 1e-6), m: x.max, rd: Math.max(0, r2(x.ready - this.time)) })),
         ic: r2(me.icing || 0), sel: me.sel, lock: me.lock, alive: me.alive, ack: c.ack, ms: Math.round(me.st.maxSpeed * 10) / 10, sonarCd: Math.max(0, r1(me.sonarCd - this.time)),
         safe: inSafeZone(s.x, s.z)?.name || null, pvp: inPvpZone(s.x, s.z), reg: regionAt(s.x, s.z).id,
         rsp: c.deadAt ? Math.max(0, Math.ceil(6 - (this.time - c.deadAt))) : 0,

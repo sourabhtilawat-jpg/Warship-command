@@ -43,7 +43,7 @@ export class Markers {
     for (const [d, E] of list) {
       if (n >= 26) break; if (d > 7000) continue;
       const hh = (E.def?.height || 12) * 0.8 + 4; const s = this.screen(E.x, E.d > 4 ? -E.d : hh, E.z); const col = REL_COL[E.r] || '#ffd84a';
-      const name = E.r === 'u' ? 'CONTACT' : `${E.tg ? '[' + E.tg + '] ' : ''}${E.n || 'Unknown'}`;
+      const name = E.r === 'u' ? 'CONTACT' : `${E.tg && !String(E.n || '').startsWith('[') ? '[' + E.tg + '] ' : ''}${E.n || 'Unknown'}`;
       const el = this.place(n, s.px, s.py, col, name, d, s.on ? (E.hpf ?? 1) : null, s.on ? (d > 1800 ? 'far' : 'on') : 'edge');
       el.firstChild.style.transform = s.on ? '' : `rotate(${s.rot}rad)`; if (g.me.you.lock === E.id) el.classList.add('lock'); n++;
     }
