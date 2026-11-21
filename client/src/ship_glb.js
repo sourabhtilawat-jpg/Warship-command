@@ -106,6 +106,12 @@ export function buildGlbBody(def, opts, hi, m, parts) {
   parts.propellers = []; parts.draft = draft;
   hi.updateMatrixWorld(true);
   const deckY = deckTop * s;
+  // livery: every class gets its own coloured boot-stripe + bow number so fleets are told apart at a glance
+  { let h = 7; for (const ch of def.id) h = (h * 131 + ch.charCodeAt(0)) >>> 0; const stripe = def.design?.stripe ?? [0xc0392b, 0x2e6da4, 0xd4a017, 0x2e8b57, 0x7d3c98, 0xe67e22][h % 6];
+    const bandMat = new THREE.MeshBasicMaterial({ color: stripe }); const wl = Math.max(0.6, draft * 0.35);
+    for (const side of [-1, 1]) { const band = new THREE.Mesh(new THREE.BoxGeometry(0.4, Math.max(0.5, L * 0.006), L * 0.78), bandMat); band.position.set(side * (B * 0.5 + 0.1), wl, 0); hi.add(band); }
+    if (!def.design?.pirate) { const c = document.createElement('canvas'); c.width = 128; c.height = 64; const g = c.getContext('2d'); g.fillStyle = '#f4f4f4'; g.font = 'bold 54px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(10 + (h % 90)), 64, 34);
+      const tex = new THREE.CanvasTexture(c); for (const side of [-1, 1]) { const pl = new THREE.Mesh(new THREE.PlaneGeometry(L * 0.07, L * 0.035), new THREE.MeshBasicMaterial({ map: tex, transparent: true })); pl.position.set(side * (B * 0.5 + 0.35), Math.max(deckY * 0.55, wl + L * 0.03), -L * 0.3); pl.rotation.y = side * Math.PI / 2; hi.add(pl); } } }
   if (kind !== 'sub') { mountWeapons(def, opts, hi, parts, L, B, s, deckY); if (opts.crew !== false && !Perf.on) addCrew(def, hi, parts, L, B, s, deckY); }
   return { mixer };
 }

@@ -111,6 +111,8 @@ export const Audio = {
       case 'lock': this.tone('square', 1000, 1000, 0.06, 0.12); this.tone('square', 1500, 1500, 0.06, 0.12, null, 0.09); break;
       case 'horn': this.horn(pos, scale); break;
       case 'creak': this.burst('brown', 'bandpass', 190, 80, 1.7, 0.55 * scale, pos, 9); this.tone('sawtooth', 58, 41, 1.5, 0.07 * scale, pos); break;
+      case 'gull': { const f0 = 1500 + Math.random() * 500, n = 2 + Math.floor(Math.random() * 3); for (let i = 0; i < n; i++) setTimeout(() => { this.tone('sawtooth', f0 * 1.25, f0 * 0.8, 0.22, 0.05 * scale, pos); this.tone('sine', f0 * 2.5, f0 * 1.6, 0.18, 0.025 * scale, pos); }, i * 230); break; }
+      case 'creak': this.burst('brown', 'bandpass', 220 + Math.random() * 140, 60, 1.6, 0.35 * scale, pos, 6); this.tone('sawtooth', 95 + Math.random() * 40, 60, 1.4, 0.06 * scale, pos); break;
       case 'groan': this.burst('brown', 'bandpass', 150, 38, 3.4, 0.9, pos, 10); this.tone('sawtooth', 74, 21, 3.2, 0.22, pos); this.burst('white', 'bandpass', 1800, 500, 0.5, 0.35, pos, 6, 0.9); break;
       case 'bell': this.tone('sine', 523, 519, 2.8, 0.32, pos); this.tone('sine', 1046, 1034, 2.0, 0.1, pos); this.tone('sine', 1570, 1550, 1.2, 0.05, pos); break;
       case 'rogue': this.burst('brown', 'lowpass', 260, 35, 5, 1.3, null); this.tone('sine', 48, 24, 4.5, 0.8, null); break;

@@ -23,7 +23,7 @@ export const PRESETS = {
   low: { q: 0, pr: 0.9, fx: 0.4, label: 'Low' }, medium: { q: 1, pr: 1.25, fx: 0.7, label: 'Medium' },
   high: { q: 2, pr: 1.5, fx: 1, label: 'High' }, ultra: { q: 3, pr: 2, fx: 1.4, label: 'Ultra' },
 };
-export function defaultPreset() { const m = matchMedia('(pointer:coarse)').matches; const mem = navigator.deviceMemory || 4; return m ? (mem >= 6 ? 'medium' : 'low') : 'high'; }
+export function defaultPreset() { const m = matchMedia('(pointer:coarse)').matches; const mem = navigator.deviceMemory || 4, cores = navigator.hardwareConcurrency || 4; return m ? (mem >= 8 && cores >= 8 ? 'high' : mem >= 4 && cores >= 6 ? 'medium' : 'low') : (cores >= 12 && mem >= 8 ? 'ultra' : 'high'); }
 const REL_COL = { e: '#ff6b6b', a: '#6bb8ff', u: '#ffd84a', s: '#fff' };
 const tmpV = new THREE.Vector3(), tmpV2 = new THREE.Vector3(), tmpQ = new THREE.Quaternion();
 
@@ -157,7 +157,8 @@ export class Game {
         Audio.sfx(w.sfx, { x: ev.x, y: ev.y, z: ev.z }, 1); const E = this.ents.get(ev.id); if (E) { E.aimUntil = this.t + 3; E.aimDir = ev.hd; } if (me && ev.id === me.id) fx.shake = Math.max(fx.shake, ev.w === 'cannon_main' ? 0.5 : 0.12); break; }
       case 'ex': { const size = clamp(ev.r / 11, 0.5, 4); this.flashAt(ev.x, ev.y + 4, ev.z, 1500 * size); fx.explosion(ev.x, ev.y, ev.z, size, !!ev.air); if (ev.w) fx.splash(ev.x, ev.z, size); Audio.sfx('expl', { x: ev.x, y: ev.y, z: ev.z }, size, dist(ev.x, ev.z)); break; }
       case 'sp': fx.splash(ev.x, ev.z, ev.s === 2 ? 2.2 : 1); Audio.sfx('splash', { x: ev.x, y: 0, z: ev.z }, ev.s === 2 ? 1.6 : 0.8); break;
-      case 'hit': { for (let i = 0; i < 6; i++) fx.add.add(ev.x, ev.y, ev.z, fx.rnd(14), Math.random() * 14, fx.rnd(14), 0.35, 1.0, 0.2, [1, 0.9, 0.5, 1], [1, 0.4, 0, 0], 20, 0.3); Audio.sfx('hit', { x: ev.x, y: ev.y, z: ev.z }, 1);
+      case 'hit': { const hk = clamp(ev.d / 120, 0.4, 3); for (let i = 0; i < Math.round(5 * hk); i++) fx.nrm.add(ev.x + fx.rnd(1.5), ev.y, ev.z + fx.rnd(1.5), fx.rnd(5), 3 + Math.random() * 7, fx.rnd(5), 1.4 + Math.random(), 1.6 * hk, 7 * hk, [0.25, 0.23, 0.2, 0.7], [0.08, 0.08, 0.08, 0], -0.5, 0.5); this.flashAt(ev.x, ev.y + 3, ev.z, 600 * hk); if (hk > 1.6) fx.debris(ev.x, ev.y, ev.z, 6, hk * 0.5);
+        for (let i = 0; i < 6; i++) fx.add.add(ev.x, ev.y, ev.z, fx.rnd(14), Math.random() * 14, fx.rnd(14), 0.35, 1.0, 0.2, [1, 0.9, 0.5, 1], [1, 0.4, 0, 0], 20, 0.3); Audio.sfx('hit', { x: ev.x, y: ev.y, z: ev.z }, 1);
         if (me && ev.a === me.id) this.myHit.set(ev.t, this.t);
         if (me && ev.t === me.id) { if (me.you && ev.d >= me.you.mhp * 0.3) this.slowMo(1.0, 0.3); this.onHitMe(ev, me); this.dmgFlash = Math.min(1, 0.3 + ev.d / 400); fx.shake = Math.max(fx.shake, Math.min(1, ev.d / 300)); }
         if (me && ev.a === me.id) { Callouts.say('hit'); this.hitMark = 0.25; this.addFloater(ev.x, ev.y + 8, ev.z, String(ev.d), ev.c ? '#ffb020' : '#fff'); } break; }
@@ -256,6 +257,7 @@ export class Game {
     const info = this.world.update(sd, this.t, cam, w, w.tod); this.renderer.toneMappingExposure = 0.95 + 0.55 * info.night; // brighter night: moonlit sea and ships stay readable this.fx.update(sd, cam.position); this.envFx(sd, cam, S, lw, w);
     if (this.fx.shake > 0) { const k = this.fx.shake * 0.5 * (this.settings.shake ?? 1); cam.position.x += (Math.random() - 0.5) * k; cam.position.y += (Math.random() - 0.5) * k; cam.position.z += (Math.random() - 0.5) * k; }
     Audio.listener(cam.position, cam.getWorldDirection(tmpV)); this.ambT -= dt;
+    if (this.skyT === undefined) this.skyT = 6; this.skyT -= dt; if (this.skyT <= 0) { this.skyT = 7 + Math.random() * 12; const nt = nightFactor(w.tod); if (nt < 0.6 && lw.storm < 0.5 && cam.position.y > 0) { const a = Math.random() * 6.28; Audio.sfx('gull', { x: cam.position.x + Math.cos(a) * 220, y: 60, z: cam.position.z + Math.sin(a) * 220 }, 1); } else if (Math.random() < 0.5 && cam.position.y > 0) Audio.sfx('creak', null, 0.7 + lw.sea * 0.6); }
     if (this.ambT <= 0) { this.ambT = 0.1; const you = me.you; Audio.updateAmbient({ speedFrac: S.spd / (me.st.maxSpeed || 20), wind: clamp(w.windSpeed / 34, 0, 1), rain: lw.rain, sea: clamp(lw.sea, 0, 1), bliz: lw.bliz, underwater: cam.position.y < 0, lowHp: !!you && me.alive && you.hp / you.mhp < 0.25, engineBase: 38 + Math.min(40, def.len * 0.1) }); }
     // -- beams for mission waypoints, labels, hud
     this.updateBeams(); this.updateLabels(dt); this.updateHud(dt, info);
@@ -292,7 +294,7 @@ export class Game {
       cam.lookAt(cam.position.x + fx * cp * 100, cam.position.y - sp * 100, cam.position.z + fz * cp * 100);
     } else {
       const cp = Math.cos(ctl.pitch), sp = Math.sin(ctl.pitch); const hh = def.height * 0.5;
-      let cx = S.x - fx * base * cp, cz = S.z - fz * base * cp, cy = sy + hh + base * sp; if (!(def.sub && S.depth > 3)) cy = Math.max(cy, 1.8 + this.world.waveH(cx, cz, this.t) * 0.5);
+      let cx = S.x - fx * base * cp, cz = S.z - fz * base * cp, cy = sy + hh + base * sp; if (!(def.sub && S.depth > 3)) cy = Math.max(cy, 1.8 + this.world.waveH(cx, cz, this.t) * 0.5); else if (S.depth > 8) cy = Math.min(cy, -Math.min(S.depth * 0.45, 45)); // big hulls pushed the chase camera above the surface while the boat was deep
       this.camPos = this.camPos || new THREE.Vector3(cx, cy, cz); this.camPos.set(cx, cy, cz); cam.position.copy(this.camPos);
       cam.lookAt(S.x + fx * base * 0.55, sy + hh + base * 0.05 - (ctl.pitch - 0.2) * base * 0.15, S.z + fz * base * 0.55);
     }
