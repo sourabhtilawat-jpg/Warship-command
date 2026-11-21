@@ -77,6 +77,14 @@ export class FX {
     for (let i = 0; i < Math.max(1, Math.round(4 * this.q)); i++) this.nrm.add(x + dx * 3, y, z + dz * 3, dx * (10 + Math.random() * 20) + this.rnd(2), 2 + Math.random() * 3, dz * (10 + Math.random() * 20) + this.rnd(2), 1.3, 1.5 * size, 7 * size, [0.7, 0.7, 0.7, 0.45], [0.5, 0.5, 0.5, 0], -0.5, 1.2);
   }
   smokeTrail(x, y, z, size = 1) { this.nrm.add(x, y, z, this.rnd(.5), this.rnd(.5), this.rnd(.5), 1.6, 0.9 * size, 3.5 * size, [0.9, 0.9, 0.92, 0.55], [0.6, 0.6, 0.6, 0], 0, 1); this.add.add(x, y, z, 0, 0, 0, 0.12, 1.4 * size, 0.4, [1, 0.8, 0.4, 1], [1, 0.4, 0.1, 0]); }
+  // missile / rocket launch: blinding flash, backblast jets, a rolling white smoke cloud on deck and a rising exhaust plume
+  missileLaunch(x, y, z, hdg, size = 1) {
+    const fx = Math.sin(hdg), fz = -Math.cos(hdg), q = this.q;
+    this.add.add(x, y + 2, z, 0, 3, 0, 0.18, 6 * size, 22 * size, [1, 0.95, 0.75, 1], [1, 0.55, 0.15, 0]);                                  // flash
+    for (let i = 0; i < Math.max(3, Math.round(10 * q)); i++) { const sp = 18 + Math.random() * 26; this.add.add(x - fx * 3, y + 1, z - fz * 3, -fx * sp + this.rnd(5), 2 + Math.random() * 5, -fz * sp + this.rnd(5), 0.28 + Math.random() * 0.2, 2.6 * size, 0.6, [1, 0.85, 0.4, 1], [1, 0.25, 0, 0]); } // backblast jets
+    for (let i = 0; i < Math.max(4, Math.round(16 * q)); i++) { const a = Math.random() * 6.28, sp = 5 + Math.random() * 14; this.nrm.add(x + this.rnd(2), y, z + this.rnd(2), Math.cos(a) * sp - fx * 6, 1 + Math.random() * 5, Math.sin(a) * sp - fz * 6, 2.6 + Math.random() * 1.6, 3 * size, 15 * size, [0.95, 0.95, 0.97, 0.7], [0.75, 0.75, 0.78, 0], 0, 1.1); } // deck smoke
+    for (let i = 0; i < Math.max(3, Math.round(12 * q)); i++) this.nrm.add(x + this.rnd(1), y + i * 2.2, z + this.rnd(1), this.rnd(2), 16 + Math.random() * 10, this.rnd(2), 2.2 + Math.random(), 2 * size, 9 * size, [0.9, 0.9, 0.92, 0.6], [0.55, 0.55, 0.58, 0], 0, 0.7); // rising plume
+  }
   bubble(x, y, z) { this.nrm.add(x, y, z, this.rnd(.3), 1.5, this.rnd(.3), 1.4, 0.12, 0.3, [0.85, 1, 1, 0.45], [0.8, 0.95, 1, 0]); }
   fire(x, y, z, size = 1) { this.add.add(x + this.rnd(size * 3), y, z + this.rnd(size * 3), this.rnd(1), 3 + Math.random() * 4, this.rnd(1), 0.7 + Math.random() * 0.4, 2.5 * size, 5 * size, [1, 0.6, 0.15, 0.9], [0.8, 0.1, 0, 0], -2, 0.6); this.nrm.add(x + this.rnd(size * 3), y + 3, z + this.rnd(size * 3), this.rnd(1.5), 5, this.rnd(1.5), 3.2, 3 * size, 12 * size, [0.12, 0.12, 0.12, 0.65], [0.03, 0.03, 0.03, 0], -1, 0.3); }
   spray(x, y, z, vx, vz) { this.nrm.add(x, y, z, vx * 0.25 + this.rnd(2), 3 + Math.random() * 4, vz * 0.25 + this.rnd(2), 0.9, 1.1, 2.6, [0.95, 0.98, 1, 0.55], [0.95, 0.98, 1, 0], 9, 0.8); }

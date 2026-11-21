@@ -15,20 +15,20 @@ export const ARMOR_TYPES = {
 // ---- Weapons ---------------------------------------------------------------
 // cls: kinetic | explosive | torpedo | depth | air | util
 export const WEAPONS = {
-  gun_small:   { name: '30mm Autocannon',    kind: 'gun',     cls: 'kinetic',   dmg: 14,  pen: 25,  reload: 0.28, range: 750,  ammo: 700, spread: 0.022, aoe: 0,  sfx: 'mg' },
-  cannon_sec:  { name: '127mm Secondary Gun',kind: 'gun',     cls: 'kinetic',   dmg: 48,  pen: 70,  reload: 1.5,  range: 1150, ammo: 260, spread: 0.014, aoe: 6,  sfx: 'gun' },
-  cannon_main: { name: 'Main Naval Cannon',  kind: 'gun',     cls: 'kinetic',   dmg: 160, pen: 190, reload: 5.0,  range: 1750, ammo: 95,  spread: 0.010, aoe: 14, sfx: 'big' },
-  missile:     { name: 'Guided Missile',     kind: 'missile', cls: 'explosive', dmg: 270, pen: 160, reload: 6.5,  range: 2300, ammo: 10,  speed: 230, turn: 2.6, aoe: 22, sfx: 'missile' },
-  cruise:      { name: 'Cruise Missile',     kind: 'missile', cls: 'explosive', dmg: 640, pen: 320, reload: 18,   range: 4300, ammo: 4,   speed: 280, turn: 1.3, aoe: 32, sfx: 'missile' },
-  torpedo:     { name: 'Torpedo',            kind: 'torpedo', cls: 'torpedo',   dmg: 720, pen: 280, reload: 9,    range: 1500, ammo: 8,   speed: 150, turn: 0.9, aoe: 26, sfx: 'torpedo' },
-  depth:       { name: 'Depth Charge',       kind: 'depth',   cls: 'depth',     dmg: 540, pen: 200, reload: 5,    range: 160,  ammo: 14,  aoe: 48, sfx: 'depth' },
-  aa_gun:      { name: 'Anti-Air Gun',       kind: 'aa',      cls: 'air',       dmg: 38,  pen: 20,  reload: 0.5,  range: 900,  ammo: 900, aoe: 0,  sfx: 'mg', auto: true },
+  gun_small:   { name: '30mm Autocannon',    kind: 'gun',     cls: 'kinetic',   dmg: 14,  pen: 25,  reload: 0.28, range: 750,  ammo: 1600, spread: 0.022, aoe: 0,  sfx: 'mg' },
+  cannon_sec:  { name: '127mm Secondary Gun',kind: 'gun',     cls: 'kinetic',   dmg: 48,  pen: 70,  reload: 1.5,  range: 1150, ammo: 520, spread: 0.014, aoe: 6,  sfx: 'gun' },
+  cannon_main: { name: 'Main Naval Cannon',  kind: 'gun',     cls: 'kinetic',   dmg: 160, pen: 190, reload: 5.0,  range: 1750, ammo: 180,  spread: 0.010, aoe: 14, sfx: 'big' },
+  missile:     { name: 'Guided Missile',     kind: 'missile', cls: 'explosive', dmg: 270, pen: 160, reload: 6.5,  range: 2300, ammo: 24,  speed: 230, turn: 2.6, aoe: 22, sfx: 'missile' },
+  cruise:      { name: 'Cruise Missile',     kind: 'missile', cls: 'explosive', dmg: 640, pen: 320, reload: 18,   range: 4300, ammo: 10,   speed: 280, turn: 1.3, aoe: 32, sfx: 'missile' },
+  torpedo:     { name: 'Torpedo',            kind: 'torpedo', cls: 'torpedo',   dmg: 720, pen: 280, reload: 9,    range: 1500, ammo: 16,   speed: 150, turn: 0.9, aoe: 26, sfx: 'torpedo' },
+  depth:       { name: 'Depth Charge',       kind: 'depth',   cls: 'depth',     dmg: 540, pen: 200, reload: 5,    range: 160,  ammo: 24,  aoe: 48, sfx: 'depth' },
+  aa_gun:      { name: 'Anti-Air Gun',       kind: 'aa',      cls: 'air',       dmg: 38,  pen: 20,  reload: 0.5,  range: 900,  ammo: 1800, aoe: 0,  sfx: 'mg', auto: true },
   ciws:        { name: 'Close-In Weapon System', kind: 'ciws',cls: 'air',       dmg: 60,  pen: 20,  reload: 0.25, range: 520,  ammo: 1200,aoe: 0,  sfx: 'ciws', auto: true },
-  railgun:     { name: 'Naval Railgun',       kind: 'gun',     cls: 'kinetic',   dmg: 340, pen: 420, reload: 8.0,  range: 2400, ammo: 40,  spread: 0.004, aoe: 5,  sfx: 'big' },
-  harpoon:     { name: 'Harpoon Anti-Ship Missile', kind: 'missile', cls: 'explosive', dmg: 480, pen: 260, reload: 12, range: 3600, ammo: 6, speed: 250, turn: 1.6, aoe: 28, sfx: 'missile' },
+  railgun:     { name: 'Naval Railgun',       kind: 'gun',     cls: 'kinetic',   dmg: 340, pen: 420, reload: 8.0,  range: 2400, ammo: 80,  spread: 0.004, aoe: 5,  sfx: 'big' },
+  harpoon:     { name: 'Harpoon Anti-Ship Missile', kind: 'missile', cls: 'explosive', dmg: 480, pen: 260, reload: 12, range: 3600, ammo: 14, speed: 250, turn: 1.6, aoe: 28, sfx: 'missile' },
   laser:       { name: 'Laser Defence Turret',kind: 'ciws',    cls: 'air',       dmg: 45,  pen: 10,  reload: 0.12, range: 650,  ammo: 3000,aoe: 0,  sfx: 'ciws', auto: true },
   searam:      { name: 'SeaRAM Missile CIWS', kind: 'ciws',    cls: 'air',       dmg: 110, pen: 30,  reload: 0.6,  range: 800,  ammo: 220, aoe: 0,  sfx: 'ciws', auto: true },
-  drone:       { name: 'Recon Drone',        kind: 'drone',   cls: 'util',      dmg: 0,   pen: 0,   reload: 25,   range: 2500, ammo: 4,   speed: 170, dur: 35, sfx: 'drone' },
+  drone:       { name: 'Recon Drone',        kind: 'drone',   cls: 'util',      dmg: 0,   pen: 0,   reload: 25,   range: 2500, ammo: 8,   speed: 170, dur: 35, sfx: 'drone' },
   aircraft:    { name: 'Carrier Strike Aircraft', kind: 'aircraft', cls: 'explosive', dmg: 480, pen: 230, reload: 10, range: 3200, ammo: 8, speed: 230, aoe: 30, sfx: 'jet' },
 };
 
@@ -154,7 +154,7 @@ SHIPS.push(
     cost: { gold: 900000, tokens: 150 }, loadout: [['cannon_sec', 4], ['missile', 12], ['harpoon', 4], ['ciws', 3], ['laser', 2], ['drone', 3]], desc: 'Floating fortress with a hangar deck and a heavy missile screen.' }),
 );
 // Hull size: everything (physics, hits, models, camera) derives from len/beam/height, so scaling here keeps it all consistent.
-export const SIZE_MUL = 1.35;
+export const SIZE_MUL = 1.6;
 for (const sh of SHIPS) { sh.len = Math.round(sh.len * SIZE_MUL); sh.beam = +(sh.beam * SIZE_MUL).toFixed(1); sh.height = Math.round(sh.height * SIZE_MUL); }
 export const SHIP_BY_ID = Object.fromEntries(SHIPS.map((s) => [s.id, s]));
 export const CATEGORIES = { A: 'Patrol Boats', B: 'Frigates', C: 'Destroyers', D: 'Giant Warships', E: 'Aircraft Carriers', F: 'Submarines' };

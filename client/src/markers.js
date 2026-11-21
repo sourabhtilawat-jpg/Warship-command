@@ -47,6 +47,7 @@ export class Markers {
       const el = this.place(n, s.px, s.py, col, name, d, s.on ? (E.hpf ?? 1) : null, s.on ? (d > 1800 ? 'far' : 'on') : 'edge');
       el.firstChild.style.transform = s.on ? '' : `rotate(${s.rot}rad)`; if (g.me.you.lock === E.id) el.classList.add('lock'); n++;
     }
+    for (const k of g.crates?.list || []) { const d = Math.hypot(k.x - me.S.x, k.z - me.S.z); if (d > 3500 || n >= 30) continue; const s = this.screen(k.x, 14, k.z); const el = this.place(n++, s.px, s.py, k.drop ? '#7dff9a' : '#ffc247', k.drop ? '📦 SUPPLY DROP' : '📦 AMMO', d, null, s.on ? 'wp' : 'edge wp'); el.firstChild.style.transform = s.on ? '' : `rotate(${s.rot}rad)`; }
     // mission waypoint
     const wp = g.mission?.wps?.find((w) => !w[2]);
     if (wp) { const d = Math.hypot(wp[0] - me.S.x, wp[1] - me.S.z); const s = this.screen(wp[0], 40, wp[1]); const el = this.place(n++, s.px, s.py, '#2fd47a', '➤ OBJECTIVE', d, null, s.on ? 'wp' : 'edge wp'); el.firstChild.style.transform = s.on ? '' : `rotate(${s.rot}rad)`; }

@@ -128,6 +128,7 @@ export class Hud {
     g.fillStyle = 'rgba(255,255,255,.10)'; g.beginPath(); g.moveTo(c, c); g.arc(c, c, R, -Math.PI / 2 - 0.55, -Math.PI / 2 + 0.55); g.closePath(); g.fill();
     g.font = 'bold 22px Rajdhani,sans-serif'; g.textAlign = 'center'; for (const [l, a] of [['N', 0], ['E', Math.PI / 2], ['S', Math.PI], ['W', -Math.PI / 2]]) { const aa = a - h; g.fillStyle = l === 'N' ? '#ff6b6b' : '#d6f3ff'; g.fillText(l, c + Math.sin(aa) * (R - 14), c - Math.cos(aa) * (R - 14) + 7); }
     g.font = '17px Rajdhani'; g.fillStyle = 'rgba(220,245,255,.85)'; g.textAlign = 'left'; g.fillText(`${(range / 1000).toFixed(1)} km`, 14, W - 14);
+    for (const cr of S.crates || []) { const [rx, fy] = proj(cr.x, cr.z); const d = Math.hypot(rx, fy); let px = c + rx * k, py = c - fy * k; if (d * k > R - 10) { px = c + rx * k * (R - 10) / (d * k); py = c - fy * k * (R - 10) / (d * k); } g.fillStyle = cr.drop ? '#7dff9a' : '#ffc247'; g.strokeStyle = '#000'; g.lineWidth = 1.5; g.fillRect(px - 4, py - 4, 8, 8); g.strokeRect(px - 4, py - 4, 8, 8); }
     // contacts
     for (const e of ents) { const [rx, fy] = proj(e.x, e.z); const d = Math.hypot(rx, fy); let px = c + rx * k, py = c - fy * k; const edge = d * k > R - 10; if (edge) { px = c + rx * k * (R - 10) / (d * k); py = c - fy * k * (R - 10) / (d * k); }
       g.globalAlpha = e.a ? 0.35 : 1; g.fillStyle = REL[e.r] || '#ffd84a'; const sz = edge ? 5 : e.r === 'u' ? 7 : 9;

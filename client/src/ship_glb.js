@@ -9,7 +9,7 @@ import { slotLoadout } from '../../shared/data.js';
 
 const KIND = { A: 'Patrol_Gunboat', B: 'Frigate', C: 'destroyer', D: 'battle', E: 'carrier', F: 'sub' };
 const BY_ID = { viper: 'Patrol_Gunboat', sentinel: 'Patrol_Gunboat', hornet: 'Patrol_Gunboat', bulwark: 'Patrol_Gunboat', havoc: 'Corvette', tempest: 'Frigate', marlin: 'Littoral_Combat_Ship',
-  aegis: 'Guided_Missile_Destroyer', titan: 'Missile_Cruiser', sentry: 'Guided_Missile_Destroyer', bastion: 'Dreadnought', leviathan: 'Dreadnought',
+  aegis: 'Guided_Missile_Destroyer', titan: 'Missile_Cruiser', phantom: 'destroyer', sentry: 'Guided_Missile_Destroyer', dreadnought: 'battle', bastion: 'Dreadnought', atomic: 'battle', leviathan: 'Dreadnought', falcon: 'Amphibious_Assault_Ship', colossus: 'carrier', poseidon: 'carrier',
   corsair: 'Corvette', mercy: 'Hospital_Support_Ship', frostbreaker: 'Arctic_Icebreaker', valkyrie: 'Missile_Cruiser', landfall: 'Amphibious_Assault_Ship' };
 const HULLISH = /Hull$|^Deck$|Flight_Deck|Armoured_Deck|Stripe|Pressure/;   // nodes stretched along the length
 export const glbKind = (def) => { const k = BY_ID[def.id] || KIND[def.cat]; return k && Models.has(k) ? k : null; };

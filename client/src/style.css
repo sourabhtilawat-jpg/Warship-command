@@ -214,3 +214,7 @@ body.touch #h-scope #sc-info{bottom:calc(var(--safe-b,0px) + 62px)}
 body::before,body::after{content:"";position:fixed;left:0;right:0;height:0;background:#000;z-index:40;pointer-events:none;transition:height .35s ease}
 body::before{top:0}body::after{bottom:0}
 body.cine::before,body.cine::after{height:9vh}
+
+/* fire button when the aimed enemy is beyond the selected weapon's range */
+#touch .tb.oor{opacity:.5;border-color:#ff5a4a;background:rgba(90,16,12,.6)}
+#touch .tb.oor::after{content:"✖";position:absolute;right:6px;top:2px;font-size:14px;color:#ff8a7a}

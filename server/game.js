@@ -1,5 +1,6 @@
 // Authoritative game simulation: one Room = one ocean server instance.
 import { collideShips } from './collide.js';
+import { Supply } from './supply.js';
 import { WEAPONS, ARMOR_TYPES, G, BEGINNER_LEVEL, levelFromXp, slotLoadout } from '../shared/data.js';
 import { DEF_BY_ID } from '../shared/ai_defs.js';
 import { stepShip, effectiveStats, newShipState, ballisticElevation, shellSpeed, wrapAngle } from '../shared/physics.js';
@@ -28,7 +29,7 @@ export class Room {
     this.weather = { storm: 0.06, rain: 0, fog: 0.05, bliz: 0, windDir: Math.random() * 6.28, windSpeed: 8, tod: 0.3 };
     this.wtarget = { storm: 0.06, rain: 0, fog: 0.05, bliz: 0, windSpeed: 8 }; this.wtimer = 90; this.lightT = 8;
     this.missions = new MissionManager(this);
-    this.hazards = new Hazards(this);
+    this.hazards = new Hazards(this); this.supply = new Supply(this);
     this.terr = new Map(TERRITORIES.map((t) => [t.id, { owner: 0, prog: 0, who: 0 }]));
     this.pending = new Map();          // pid -> { ship, expires }  (disconnect recovery)
     this.ambientT = 0; this.bossT = 30; this.terrDbT = 0; this.lastSnapW = 0;
@@ -291,7 +292,7 @@ export class Room {
     const dt = DT; this.time += dt; this.tickN++;
     this.updateWeather(dt);
     for (const ship of this.ships.values()) this.stepOne(ship, dt);
-    collideShips(this, dt);
+    collideShips(this, dt); this.supply.tick(dt);
     this.stepProjectiles(dt);
     this.missions.tick(dt);
     this.hazards.tick(dt);
@@ -356,9 +357,9 @@ export class Room {
     if (ship.fireT > 0) { ship.fireT -= dt; const d = ship.fireDps * dt; ship.hp -= d; if (ship.hp <= 0) this.sinkShip(ship, this.lastAttacker(ship)); if (ship.fireT <= 0) ship.fireDps = 0; }
     // safe zone: repair + resupply (free, slow)
     if (ship.team === 'player' && inSafeZone(s.x, s.z)) {
-      ship.hp = Math.min(ship.maxHp, ship.hp + ship.maxHp * 0.012 * dt); ship.fireT = 0;
+      ship.hp = Math.min(ship.maxHp, ship.hp + ship.maxHp * 0.04 * dt); ship.fireT = 0;
       for (const k of ['engine', 'weapons', 'radar']) ship.comps[k] = Math.min(1, ship.comps[k] + 0.05 * dt);
-      for (const w of ship.weapons) if (w.id !== 'aircraft') w.ammo = Math.min(w.max, w.ammo + w.max * 0.012 * dt);
+      for (const w of ship.weapons) if (w.id !== 'aircraft') w.ammo = Math.min(w.max, w.ammo + w.max * 0.04 * dt);
     }
     // firing
     if (ship.firing && ship.kind === 'player-input') {} // placeholder
@@ -550,7 +551,7 @@ export class Room {
     const count = (pred) => { let n = 0; for (const s of this.ships.values()) if (s.alive && pred(s)) n++; return n; };
     const pirates = count((s) => s.team === 'pirate' && !s.missionId && !s.roam);
     if (pirates < 5 && this.clients.size > 0) {
-      const sk = ISLAND_BY_ID.skull; const kinds = ['pirate_skiff', 'pirate_gunboat', 'pirate_gunboat', 'pirate_frigate'];
+      const sk = ISLAND_BY_ID.skull; const topLv = Math.max(1, ...[...this.clients.values()].map((c) => c.p?.level || 1)); const kinds = topLv >= 5 ? ['pirate_skiff', 'pirate_gunboat', 'pirate_gunboat', 'pirate_frigate'] : ['pirate_skiff', 'pirate_gunboat']; // starter captains do not meet raider frigates yet
       const a = Math.random() * 6.28, d = sk.r + rnd(120, 500);
       this.spawnAI(kinds[Math.floor(Math.random() * kinds.length)], 'pirate', sk.x + Math.sin(a) * d, sk.z - Math.cos(a) * d, { patrolR: 900, home: [sk.x, sk.z], aiLevel: 0.55 });
     }
@@ -717,6 +718,7 @@ export class Room {
       if (this.tickN % 20 === 0) msg.terr = TERRITORIES.map((T) => { const st = this.terr.get(T.id); return [T.id, st.owner, r2(st.prog), st.who]; });
       if (this.tickN % 40 === 0) msg.pc = this.clients.size;
       if (this.tickN % 10 === 0 && me.s.z < -3000) msg.fl = this.hazards.nearFloes(me.s);
+      if (this.tickN % 10 === 0) msg.cr = this.supply.near(me.s);
       c.send(msg);
     }
     this.events.length = 0;

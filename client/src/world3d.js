@@ -107,7 +107,7 @@ export class World {
           vec3 sky = skyCol(R, uTop, uHor, uSunDir, uSunCol, uNight);
           vec3 deep = mix(vec3(0.012, 0.085, 0.165), vec3(0.008, 0.04, 0.085), uCold), shallow = mix(vec3(0.03, 0.30, 0.40), vec3(0.03, 0.15, 0.22), uCold);
           float k = clamp(0.5 + vH * 0.35 / max(uAmp, 0.3), 0., 1.);
-          vec3 body = mix(deep, shallow, k * 0.8) * (0.25 + 0.75 * clamp(uSunDir.y * 1.5 + 0.35, 0., 1.)) * (1. - uNight * 0.7);
+          vec3 body = mix(deep, shallow, k * 0.8) * (0.25 + 0.75 * clamp(uSunDir.y * 1.5 + 0.35, 0., 1.)) * (1. - uNight * 0.42);
           body += vec3(0.0, 0.12, 0.1) * pow(max(dot(N, uSunDir), 0.), 2.) * clamp(uSunDir.y, 0., 1.);  // subsurface scatter
           vec3 col = mix(body, sky, fres);
           float spec = pow(max(dot(R, uSunDir), 0.), 700.) * 5.; col += uSunCol * spec * (1. - uNight * 0.8);
@@ -115,7 +115,7 @@ export class World {
           float spec2 = pow(max(dot(R, -uSunDir * vec3(1.,-1.,1.)), 0.), 500.) * uNight * 1.2; col += vec3(0.5,0.6,0.9) * spec2;
           // foam on crests
           float f = smoothstep(0.55, 1.0, (vH / max(uAmp, 0.3)) * 0.55 + 0.35 * vn(p * 0.8 + uTime * 0.2) + 0.25 * vn(p * 3. - uTime * 0.4) - 0.2) * uFoam;
-          col = mix(col, vec3(0.92, 0.96, 1.0) * (0.35 + 0.65 * clamp(uSunDir.y + 0.5, 0., 1.)) * (1. - uNight * 0.75), clamp(f, 0., 0.9));
+          col = mix(col, vec3(0.92, 0.96, 1.0) * (0.35 + 0.65 * clamp(uSunDir.y + 0.5, 0., 1.)) * (1. - uNight * 0.5), clamp(f, 0., 0.9));
           col += vec3(0.6, 0.65, 0.85) * uFlash * 0.5;
           float ff = 1. - exp(-uFogDen * uFogDen * dist * dist); col = mix(col, uFogCol, clamp(ff, 0., 1.));
           float a = clamp(0.80 + 0.2 * fres + dist * 0.0008, 0., 1.);
@@ -332,9 +332,9 @@ export class World {
     if (this.bolt) { this.bolt.t -= dt; this.bolt.line.visible = this.bolt.t > 0 && Math.random() > 0.2; if (this.bolt.t <= 0) { this.scene.remove(this.bolt.line); this.bolt.line.geometry.dispose(); this.bolt = null; } }
     // lights
     const sunI = clamp(sy * 3.2 + 0.4, 0, 3.4) * (1 - st * 0.55) * (1 - fogMix * 0.3); this.sun.color.setRGB(1, 0.78 + 0.22 * day, 0.6 + 0.4 * day);
-    const moon = night > 0.5; const ldir = moon ? this.sunDir.clone().negate() : this.sunDir; this.sun.intensity = moon ? 0.45 * night : Math.max(0.04, sunI); if (moon) this.sun.color.setRGB(0.55, 0.65, 1);
+    const moon = night > 0.5; const ldir = moon ? this.sunDir.clone().negate() : this.sunDir; this.sun.intensity = moon ? 0.9 * night : Math.max(0.04, sunI); if (moon) this.sun.color.setRGB(0.55, 0.65, 1);
     this.sun.position.copy(cam.userData.focus || cam.position).addScaledVector(ldir, 900); this.sun.target.position.copy(cam.userData.focus || cam.position);
-    this.hemi.intensity = 0.25 + 0.75 * day + 0.15 * (1 - night) - st * 0.1 + 0.08; this.hemi.color.copy(top).lerp(new THREE.Color(1, 1, 1), 0.5); this.hemi.groundColor.setRGB(0.1, 0.2, 0.28);
+    this.hemi.intensity = 0.25 + 0.75 * day + 0.15 * (1 - night) - st * 0.1 + 0.08 + 0.22 * night; this.hemi.color.copy(top).lerp(new THREE.Color(1, 1, 1), 0.5); this.hemi.groundColor.setRGB(0.1 + 0.08 * night, 0.2 + 0.1 * night, 0.28 + 0.12 * night);
     this.flashLight.intensity = this.flash * 6;
     // ocean follows camera
     U.uCenter.value.set(cam.position.x, 0, cam.position.z); U.uCam.value.copy(cam.position);

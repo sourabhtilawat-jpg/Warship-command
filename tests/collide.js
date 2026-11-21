@@ -12,9 +12,9 @@ function mk(defId, ai, dist, closeSpeed = true) {
   const t = room.spawnAI(ai, 'pirate', 5000, 5000 - dist, { aiLevel: 0.1 }); t.ai.scan = 1e9; t.ai.wp = [t.s.x, t.s.z]; t.inp = { thr: 0, rud: 0 }; t.s.hdg = Math.PI;
   return { room, me, t };
 }
-{ const { room, me, t } = mk('hornet', 'pirate_frigate', 160); me.inp = { thr: 1, rud: 0 }; const hp0 = me.hp, hp1 = t.hp; let rams = 0, minGap = 1e9;
-  for (let i = 0; i < 12 / DT; i++) { room.tick(); rams += room.events.filter((e) => e.k === 'ram').length; room.events.length = 0; minGap = Math.min(minGap, Math.hypot(me.s.x - t.s.x, me.s.z - t.s.z)); }
-  ok(rams >= 1, `ramming a frigate produces a collision event (${rams})`); ok(me.hp < hp0, `small boat takes impact damage (${Math.round(hp0)} -> ${Math.round(me.hp)})`);
+{ const { room, me, t } = mk('hornet', 'pirate_frigate', 160); me.inp = { thr: 1, rud: 0 }; const hp0 = me.hp, hp1 = t.hp; let rams = 0, minGap = 1e9; const ev0 = room.ev.bind(room); room.ev = (e) => { if (e.k === 'ram') rams++; ev0(e); };
+  for (let i = 0; i < 12 / DT; i++) { room.tick(); minGap = Math.min(minGap, Math.hypot(me.s.x - t.s.x, me.s.z - t.s.z)); }
+  ok(rams >= 1, `ramming a frigate produces a collision event (${rams}, minGap ${Math.round(minGap)})`); ok(me.hp < hp0, `small boat takes impact damage (${Math.round(hp0)} -> ${Math.round(me.hp)})`);
   ok(hp1 - t.hp < (hp0 - me.hp) * 0.5 + 1, 'the heavy frigate takes far less than the small boat');
   ok(minGap > 12, `hulls do not pass through each other (closest centres ${minGap.toFixed(0)} m)`); }
 { const { room, me, t } = mk('hornet', 'pirate_gunboat', 120); me.inp = { thr: 0, rud: 0 }; me.s.spd = 5; const hp0 = me.hp; for (let i = 0; i < 12 / DT; i++) { room.tick(); room.events.length = 0; } ok(me.hp >= hp0 - 12, 'a gentle bump does almost no damage'); }
