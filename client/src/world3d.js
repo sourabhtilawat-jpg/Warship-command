@@ -1,5 +1,6 @@
 // Scene environment: sky dome (day/night, clouds, stars), ocean shader (waves identical to shared/world.js),
 // islands + structures, rain, lightning, fog, underwater mode, seafloor ruins.
+import { SkyLife } from './skylife.js';
 import { Underwater } from './underwater.js';
 import * as THREE from 'three';
 import { Models } from './models.js';
@@ -307,7 +308,7 @@ export class World {
     this.rainN = [0, 1200, 3000, 6000][this.q] || 1200; const n = this.rainN;
     const pos = new Float32Array(n * 6); const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
     this.rainSeed = new Float32Array(n * 3); for (let i = 0; i < n; i++) { this.rainSeed[i * 3] = Math.random(); this.rainSeed[i * 3 + 1] = Math.random(); this.rainSeed[i * 3 + 2] = Math.random(); }
-    this.rain = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xaac4d8, transparent: true, opacity: 0.35, depthWrite: false, fog: false })); this.rain.frustumCulled = false; this.rain.visible = false; this.scene.add(this.rain);
+    this.rain = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xaac4d8, transparent: true, opacity: 0.22, depthWrite: false, fog: false })); this.rain.frustumCulled = false; this.rain.visible = false; this.scene.add(this.rain);
   }
   strike(x, z) { // lightning bolt
     if (this.bolt) { this.scene.remove(this.bolt.line); this.bolt.line.geometry.dispose(); this.bolt = null; } // never leak an overlapping bolt
@@ -324,6 +325,7 @@ export class World {
     const top = new THREE.Color(0.01, 0.015, 0.045).lerp(new THREE.Color(0.2, 0.28, 0.5), smooth(-0.2, 0.05, sy)).lerp(new THREE.Color(0.18, 0.43, 0.85), day);
     const hor = new THREE.Color(0.03, 0.05, 0.1).lerp(new THREE.Color(0.95, 0.5, 0.22), smooth(-0.2, 0.0, sy) * (1 - day)).lerp(new THREE.Color(0.62, 0.78, 0.92), day);
     const grey = new THREE.Color(0.32, 0.35, 0.4).multiplyScalar(0.25 + 0.75 * day + 0.1); const st = clamp(lw.storm * 0.8 + lw.rain * 0.3, 0, 0.9);
+    if (!this.skylife) this.skylife = new SkyLife(this.scene, this.q); this.skylife?.update(dt, t, cam, { day, night, storm: st, tint: new THREE.Color(1, 1 - gold * 0.25, 1 - gold * 0.5), islands: ISLANDS });
     top.lerp(grey, st); hor.lerp(grey.clone().multiplyScalar(1.15), st * 0.8);
     const fogMix = lw.fog; const fogGrey = new THREE.Color(0.62, 0.68, 0.74).multiplyScalar(0.15 + 0.85 * clamp(day + gold * 0.5 + 0.08, 0, 1));
     hor.lerp(fogGrey, fogMix * 0.8); top.lerp(fogGrey, fogMix * 0.35);
@@ -354,7 +356,7 @@ export class World {
     // rain
     const rainK = lw.rain; if (this.rainN) {
       this.rain.visible = rainK > 0.05 && !under; const cold = lw.cold; this.rain.material.opacity = (0.2 + rainK * 0.45) * (1 - cold * 0.25); this.rain.material.color.setRGB(0.67 + 0.33 * cold, 0.77 + 0.23 * cold, 0.85 + 0.15 * cold);
-      if (this.rain.visible) { const a = this.rain.geometry.attributes.position.array, n = this.rainN, vis = Math.floor(n * clamp(rainK * 1.2, 0, 1)); const wx = Math.sin(w.windDir) * (w.windSpeed + lw.bliz * 16) * (0.3 + 0.2 * rainK); const fall = 78 * (1 - cold * 0.88), len = 4.2 * (1 - cold) + 0.3 * cold; const cx = cam.position.x, cy = cam.position.y, cz = cam.position.z;
+      if (this.rain.visible) { const a = this.rain.geometry.attributes.position.array, n = this.rainN, vis = Math.floor(n * clamp(rainK * 1.2, 0, 1)); const wx = Math.sin(w.windDir) * (w.windSpeed + lw.bliz * 16) * (0.3 + 0.2 * rainK); const fall = 78 * (1 - cold * 0.88), len = 1.5 * (1 - cold) + 0.25 * cold; const cx = cam.position.x, cy = cam.position.y, cz = cam.position.z;
         for (let i = 0; i < n; i++) { const s = this.rainSeed; let y = ((s[i * 3 + 1] * 90 - t * fall * (0.8 + s[i * 3 + 2] * 0.4)) % 90 + 90) % 90; const x = cx + (s[i * 3] - 0.5) * 160 + wx * (y / 55), z = cz + (s[i * 3 + 2] - 0.5) * 160; if (i >= vis) { a[i * 6 + 1] = a[i * 6 + 4] = -999; continue; } a[i * 6] = x; a[i * 6 + 1] = cy - 20 + y; a[i * 6 + 2] = z; a[i * 6 + 3] = x + wx * 0.06 * (1 + cold * 3); a[i * 6 + 4] = cy - 20 + y + len; a[i * 6 + 5] = z; }
         this.rain.geometry.attributes.position.needsUpdate = true; }
     }

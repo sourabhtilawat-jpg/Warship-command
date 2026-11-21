@@ -300,7 +300,7 @@ export function animateShip(ship, dt, t, opts = {}) {
   const { parts } = ship; if (ship.mixer && !Perf.on) ship.mixer.update(dt);
   if (parts.monster) { const M = parts.monster, k = t * 0.9 + M.ph; M.tilt.rotation.z = Math.sin(k) * 0.05; M.tilt.rotation.y = Math.sin(k * 0.7) * 0.04; M.tilt.position.y = ship.def.height * (0.12 + 0.05 * Math.sin(k * 1.3)); const br = 1 + 0.018 * Math.sin(t * 2.2 + M.ph); M.wrap.scale.set(1, br, 1); return; }
   if (parts.mixers || parts.crew) { // weapon mounts + sailors only animate when the camera is close
-    const near = !opts.cam || ship.hi.getWorldPosition(_wp).distanceTo(opts.cam) < (parts.crew ? 260 : 420) + (parts.L || 0) * 0.5;
+    const near = !opts.cam || ship.hi.getWorldPosition(_wp).distanceTo(opts.cam) < (parts.crew ? 420 : 420) + (parts.L || 0) * 1.2;
     if (parts.crew) parts.crew.group.visible = near;
     if (near) { if (parts.mixers) for (const mx of parts.mixers) mx.update(dt); if (parts.crew) for (const mx of parts.crew.mixers) mx.update(dt); }
   }
