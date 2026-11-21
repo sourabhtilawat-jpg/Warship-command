@@ -20,7 +20,7 @@ import { Perf } from './perf.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const PRESETS = {
-  low: { q: 0, pr: 0.75, fx: 0.4, label: 'Low' }, medium: { q: 1, pr: 1.25, fx: 0.7, label: 'Medium' },
+  low: { q: 0, pr: 0.9, fx: 0.4, label: 'Low' }, medium: { q: 1, pr: 1.25, fx: 0.7, label: 'Medium' },
   high: { q: 2, pr: 1.5, fx: 1, label: 'High' }, ultra: { q: 3, pr: 2, fx: 1.4, label: 'Ultra' },
 };
 export function defaultPreset() { const m = matchMedia('(pointer:coarse)').matches; const mem = navigator.deviceMemory || 4; return m ? (mem >= 6 ? 'medium' : 'low') : 'high'; }
@@ -59,7 +59,7 @@ export class Game {
   }
   flashAt(x, y, z, i) { if (this.preset.q < 2) return; const L = this.boomLight; if (i > L.intensity) { L.position.set(x, y, z); L.intensity = i; } }
   resize() { const w = innerWidth, h = innerHeight; this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.fx?.setScale(h * this.renderer.getPixelRatio()); this.post?.setSize(); }
-  setPixelScale(s) { this.prScale = clamp(s, 0.5, 1); this.renderer.setPixelRatio(this.basePR * this.prScale); this.fx.setScale(innerHeight * this.basePR * this.prScale); this.post?.setSize(); }
+  setPixelScale(s) { this.prScale = clamp(s, 0.7, 1); this.renderer.setPixelRatio(this.basePR * this.prScale); this.fx.setScale(innerHeight * this.basePR * this.prScale); this.post?.setSize(); }
   defOf(id) { return DEF_BY_ID[id]; }
 
   // ===================================================================== modes
@@ -211,7 +211,7 @@ export class Game {
   adapt(avg) { // dynamic resolution to hold ~45+ fps
     if (this.settings.autoQuality === false) return;
     if (avg > 1 / 38) { this.slowT++; this.fastT = 0; } else if (avg < 1 / 56) { this.fastT++; this.slowT = 0; } else this.slowT = this.fastT = 0;
-    if (this.slowT >= 3 && this.prScale > 0.55) { this.setPixelScale(this.prScale - 0.1); this.slowT = 0; } else if (this.fastT >= 8 && this.prScale < 1) { this.setPixelScale(this.prScale + 0.05); this.fastT = 0; }
+    if (this.slowT >= 3 && this.prScale > 0.75) { this.setPixelScale(this.prScale - 0.1); this.slowT = 0; } else if (this.fastT >= 8 && this.prScale < 1) { this.setPixelScale(this.prScale + 0.05); this.fastT = 0; }
   }
   idleFrame(dt) { // main menu / shipyard backdrop: calm sea, orbiting camera around the showcase ship
     const w = this.weather, y = this.yard, cam = this.camera; w.tod = (w.tod + dt / 900) % 1; this.world.wp = waveParams(w.windDir, 0.25);

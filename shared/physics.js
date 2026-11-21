@@ -5,8 +5,8 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const wrapAngle = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
 
 // Arcade pacing: hull speeds in data are "realistic-ish"; the game runs them faster so crossing the map is fun.
-export const speedMul = (def) => (def.design?.cargo || def.design?.tanker ? 1.7 : Math.max(1.6, Math.min(4, 7.5 * Math.pow(def.speed, -0.4))));  // slower hulls get a bigger boost: final speeds ~30-60 m/s
-export const turnMul = (def) => (def.design?.cargo || def.design?.tanker ? 1.2 : 1.6);
+export const speedMul = (def) => (def.design?.cargo || def.design?.tanker ? 2.6 : 1.6 * Math.max(1.6, Math.min(4, 7.5 * Math.pow(def.speed, -0.4))));  // slower hulls get a bigger boost: final speeds ~30-60 m/s
+export const turnMul = (def) => (def.design?.cargo || def.design?.tanker ? 1.6 : 2.0);
 /** Derive effective stats from ship def + upgrade levels + damage state. */
 export function effectiveStats(def, up = {}, dmg = {}) {
   const B = [0, 0.08, 0.18, 0.30, 0.46];

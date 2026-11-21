@@ -2,6 +2,7 @@
 // All assets are glTF 2.0 with an embedded idle clip and no external textures, so they inline cleanly
 // into the single-file party build. If any file fails to load the game silently falls back to procedural art.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
 import carrier from './models/Aircraft_Carrier.glb?url';
@@ -20,6 +21,20 @@ const EXTRA = import.meta.glob('./models/*.glb', { query: '?url', import: 'defau
 const URLS = { carrier, battle, destroyer, sub, single, twin, mesa, substation, shark, dolphin, fish };
 for (const [p, u] of Object.entries(EXTRA)) if (!Object.values(URLS).includes(u)) URLS[p.split('/').pop().replace('.glb', '')] = u; // expansion pack: keyed by file name
 // Tracks that would fight the game's own physics/aiming: hull bobbing, sub dive loop, turret spin.
+/** Harbour scenes ship as ~150-190 separate meshes; bake them into one vertex-coloured mesh so a harbour costs 1-2 draw calls (big FPS win on phones). */
+function mergeStatic(scene) {
+  scene.updateMatrixWorld(true); const geos = [], dead = [];
+  scene.traverse((o) => { if (!o.isMesh || !o.geometry.attributes.position || o.name === 'ocean') return;
+    let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); g.applyMatrix4(o.matrixWorld);
+    for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'color'].includes(k)) g.deleteAttribute(k);
+    if (!g.attributes.normal) g.computeVertexNormals();
+    if (g.attributes.color) { const c = g.attributes.color; const a = new Float32Array(c.count * 3); for (let i = 0; i < c.count; i++) { a[i * 3] = c.getX(i); a[i * 3 + 1] = c.getY(i); a[i * 3 + 2] = c.getZ(i); } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); }
+    else g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(0.7), 3));
+    geos.push(g); dead.push(o); });
+  if (!geos.length) return; for (const o of dead) o.parent?.remove(o);
+  const m = new THREE.Mesh(mergeGeometries(geos, false), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.1 }));
+  m.name = 'harbour_merged'; m.castShadow = m.receiveShadow = true; m.frustumCulled = true; scene.add(m);
+}
 /** The mountain assets scatter trees/rocks/grass at heights that don't follow their own terrain (they float). Drop each onto the surface. */
 function fitProps(scene) {
   scene.updateMatrixWorld(true); let terr = null; scene.traverse((o) => { if (o.isMesh && /Terrain/.test(o.name)) terr = o; }); if (!terr) return;
@@ -50,6 +65,7 @@ export const Models = {
           if (o.isMesh && o.geometry.attributes.position) { o.geometry.userData.shared = true; o.castShadow = o.receiveShadow = true; }
         });
         if (/^(single|twin|mesa)$/.test(k)) fitProps(g.scene);
+        if (/^harbour_/.test(k)) mergeStatic(g.scene);
         g.animations.forEach((c) => { c.tracks = c.tracks.filter((t) => !DROP.test(t.name)); });
         this.cache[k] = { scene: g.scene, clips: g.animations };
       } catch (e) { this.failed.push(k); console.warn('GLB failed', k, e); }
