@@ -8,7 +8,7 @@
   "scripts": {
     "prepare-app": "node -e \"require('fs').mkdirSync('app',{recursive:true});require('fs').copyFileSync('../client/dist-party/index.html','app/index.html')\"",
     "start": "npm run prepare-app && electron .",
-    "dist:win": "npm run prepare-app && electron-builder --win portable nsis --x64 --publish never"
+    "dist:win": "npm run prepare-app && electron-builder --win portable nsis --x64 --ia32 --publish never"
   },
   "build": {
     "appId": "com.warshipcommand.game",
