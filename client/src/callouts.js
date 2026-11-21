@@ -6,11 +6,14 @@ import survivors from './vo/survivors.mp3?inline'; import welcome from './vo/wel
 import fire from './vo/fire.mp3?inline'; import rogue from './vo/rogue.mp3?inline'; import failed from './vo/failed.mp3?inline';
 import complete from './vo/complete.mp3?inline'; import floes from './vo/floes.mp3?inline'; import missile from './vo/missile.mp3?inline';
 import { Audio } from './audio.js';
-export const LINES = { contact, torpedo, damage, abandon, icehull, lightning, accepted, wraith, survivors, welcome, levelup, locked, hit, fire, rogue, failed, complete, floes, missile };
+// optional direction lines: drop client/src/vo/atk_front.mp3, atk_port.mp3, atk_starboard.mp3, atk_aft.mp3 and rebuild — they are picked up automatically
+const ATK = import.meta.glob('./vo/atk_*.mp3', { query: '?inline', import: 'default', eager: true });
+const atk = {}; for (const [path, url] of Object.entries(ATK)) atk[path.match(/vo\/(atk_\w+)\.mp3/)[1]] = url;
+export const LINES = { ...atk, contact, torpedo, damage, abandon, icehull, lightning, accepted, wraith, survivors, welcome, levelup, locked, hit, fire, rogue, failed, complete, floes, missile };
 // generated on ElevenLabs but not yet supplied as files — add client/src/vo/<name>.mp3 + an import above to enable
 export const PENDING = []; // every generated line now has a file
-const COOLDOWN = { contact: 90, torpedo: 20, damage: 45, abandon: 5, icehull: 60, lightning: 20, accepted: 5, wraith: 120, survivors: 5, welcome: 600, levelup: 5, locked: 12, hit: 30, fire: 40, rogue: 30, failed: 5, complete: 5, floes: 60, missile: 15 };
-const PRIO = { abandon: 5, rogue: 4, fire: 3, missile: 4, torpedo: 4, damage: 4, lightning: 3, wraith: 3, contact: 2, icehull: 2, hit: 1, locked: 1 };
+const COOLDOWN = { atk_front: 7, atk_port: 7, atk_starboard: 7, atk_aft: 7, contact: 90, torpedo: 20, damage: 45, abandon: 5, icehull: 60, lightning: 20, accepted: 5, wraith: 120, survivors: 5, welcome: 600, levelup: 5, locked: 12, hit: 30, fire: 40, rogue: 30, failed: 5, complete: 5, floes: 60, missile: 15 };
+const PRIO = { atk_front: 3, atk_port: 3, atk_starboard: 3, atk_aft: 3, abandon: 5, rogue: 4, fire: 3, missile: 4, torpedo: 4, damage: 4, lightning: 3, wraith: 3, contact: 2, icehull: 2, hit: 1, locked: 1 };
 export const Callouts = {
   buf: {}, last: {}, playing: null, endAt: 0, loading: false,
   enabled() { try { return JSON.parse(localStorage.getItem('wc_settings') || '{}').callouts !== false; } catch { return true; } },

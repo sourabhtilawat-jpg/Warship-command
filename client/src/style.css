@@ -200,3 +200,17 @@ body.underwater::after{content:"";position:fixed;inset:0;pointer-events:none;z-i
 #h-mini{display:none!important}
 
 body.touch #h-scope #sc-info{bottom:calc(var(--safe-b,0px) + 62px)}
+
+/* incoming-attack guidance */
+.thr{position:absolute;left:0;top:0;width:0;height:0}
+.thr i{position:absolute;left:-14px;top:-16px;width:0;height:0;border-left:14px solid transparent;border-right:14px solid transparent;border-bottom:30px solid rgba(255,50,40,.92);filter:drop-shadow(0 0 6px #f00)}
+.thr b{position:absolute;left:-40px;top:16px;width:80px;text-align:center;font:700 11px/1 system-ui,sans-serif;color:#ffd0c8;text-shadow:0 0 3px #000,0 0 3px #000;white-space:nowrap}
+.thr.proj i{border-bottom-color:rgba(255,170,0,.95);filter:drop-shadow(0 0 8px #fa0);animation:thrp .35s infinite alternate}
+@keyframes thrp{from{opacity:1}to{opacity:.35}}
+#h-attack{position:absolute;left:50%;top:calc(var(--safe-t,0px) + 96px);transform:translateX(-50%);padding:6px 14px;border-radius:6px;background:rgba(120,10,10,.82);border:1px solid #f55;color:#fff;font:700 14px system-ui,sans-serif;letter-spacing:.06em;opacity:0;transition:opacity .2s;white-space:nowrap}
+#h-attack.on{opacity:1}
+
+/* cinematic slow-motion: letterbox bars + soft vignette */
+body::before,body::after{content:"";position:fixed;left:0;right:0;height:0;background:#000;z-index:40;pointer-events:none;transition:height .35s ease}
+body::before{top:0}body::after{bottom:0}
+body.cine::before,body.cine::after{height:9vh}

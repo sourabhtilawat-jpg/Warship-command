@@ -29,9 +29,9 @@ export const Audio = {
   startLoop(k) { // looped ambience layers driven by updateAmbient
     const c = this.ctx, s = c.createBufferSource(), g = c.createGain(); s.buffer = this.buf[k]; s.loop = true; g.gain.value = 0; s.connect(g); g.connect(this.sfxG); s.start(0, Math.random() * 5); this.amb && (this.amb['s_' + k] = g);
   },
-  play(name, pos, vol = 1) { // returns true if a decoded sample was played
+  play(name, pos, vol = 1, rate) { // returns true if a decoded sample was played
     const m = SAMPLE_MAP[name], b = m && this.buf[m[0]]; if (!b) return false;
-    const c = this.ctx, s = c.createBufferSource(), g = this.out(pos, m[1] * vol); s.buffer = b; s.playbackRate.value = 0.94 + Math.random() * 0.12; s.connect(g); s.start(); return true;
+    const c = this.ctx, s = c.createBufferSource(), g = this.out(pos, m[1] * vol); s.buffer = b; s.playbackRate.value = rate || (0.94 + Math.random() * 0.12); s.connect(g); s.start(); return true;
   },
   setVolumes(v) { if (v) Object.assign(this.vol, v); if (!this.ctx) return; this.master.gain.value = this.vol.master; this.sfxG.gain.value = this.vol.sfx; this.musG.gain.value = this.vol.music; },
   src(type = 'white', loop = true) { const s = this.ctx.createBufferSource(); s.buffer = this.noise[type]; s.loop = loop; return s; },
@@ -82,7 +82,7 @@ export const Audio = {
   sfx(name, pos, scale = 1, dist = 0) {
     if (!this.ctx || this.ctx.state === 'suspended') return;
     const d = (name === 'thunder' || name === 'expl' || name === 'calve') ? Math.min(dist / 343, 5) : 0;
-    if (SAMPLE_MAP[name] && this.play(name, pos, name === 'expl' ? 0.6 + 0.5 * Math.min(scale, 2) : name === 'horn' ? Math.min(1.3, 0.8 + 0.2 * scale) : 1)) return;
+    if (SAMPLE_MAP[name] && this.play(name, pos, name === 'expl' ? 0.6 + 0.5 * Math.min(scale, 2) : name === 'horn' ? Math.min(1.3, 0.8 + 0.2 * scale) : 1, name === 'horn' ? Math.max(0.7, Math.min(1.3, 1.25 - 0.25 * scale)) : undefined)) return; // big hulls sound deeper
     switch (name) {
       case 'mg': this.burst('white', 'bandpass', 2600, 1800, 0.07, 0.35, pos, 1.2); break;
       case 'gun': this.burst('white', 'lowpass', 2200, 200, 0.5, 0.9, pos); this.tone('sine', 120, 40, 0.35, 0.8, pos); break;

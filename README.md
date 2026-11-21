@@ -207,3 +207,9 @@ Generated on ElevenLabs but not yet added (no file supplied): missile launch, ic
 - **Missions:** the tracker shows objective, progress bar, distance + "turn left/right N°", and a plain-language HOW-TO; the mission list shows GOAL and HOW for each job.
 - **Underwater (`client/src/underwater.js`):** surface seen from below with Snell's window, god rays, caustic relief seabed with shelves around islands, fish schools, marine snow, colour absorption with depth.
 - Removed the duplicate left 🔥 button; dive/rise moved clear of the status panel.
+
+### v3.6 — real horn, attack guidance, cinematic slow-motion
+- **Horn**: `client/src/sfx/horn.mp3` is now a real recorded ship horn (ElevenLabs, supplied by you); pitch/volume scale with hull size.
+- **Attack guidance**: when you are hit, a red arrow points at the attacker (camera-relative, with name + range) and a banner shows `HIT FROM 090° E · name · 600 m`. Incoming missiles/torpedoes get pulsing orange arrows. If the attacker is not on radar it says so instead of guessing. Optional voice lines `client/src/vo/atk_front|port|starboard|aft.mp3` are picked up automatically when present.
+- **Cinematic slow-motion** (Settings → toggle): kills you score, your own sinking and heavy hits slow effects, water and animation with letterbox bars. It is a visual effect — the authoritative simulation and your controls stay real-time.
+- Tests: `tests/ships_all.js` (all 26 ships move, turn, every manual weapon fires), `tests/guidance.js`, `tests/sweep.js`.

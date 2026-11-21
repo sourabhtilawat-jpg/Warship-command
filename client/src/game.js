@@ -4,6 +4,7 @@ import { PostFX } from './postfx.js';
 import { World } from './world3d.js';
 import { FX } from './fx.js';
 import { Audio } from './audio.js';
+import { Threat, bearingOf, compass } from './threat.js';
 import { Callouts } from './callouts.js';
 import { Markers } from './markers.js';
 import { buildShip, animateShip, setNight, aimTurrets, setUpgrades, disposeShip } from './ships.js';
@@ -39,8 +40,8 @@ export class Game {
     this.boomLight = new THREE.PointLight(0xffa457, 0, 520, 1.4); this.scene.add(this.boomLight);
     this.fx = new FX(this.scene, this.preset.fx); this.fx.setScale(innerHeight * this.basePR);
     hudRoot.innerHTML = '<div id="hud" class="hidden"></div>'; this.hudEl = hudRoot.firstChild; this.hud = new Hud(this.hudEl); this.map = new TacticalMap();
-    this.labels = document.createElement('div'); this.labels.style.cssText = 'position:absolute;inset:0;pointer-events:none;overflow:hidden'; this.hudEl.prepend(this.labels); this.labelPool = []; this.markers = new Markers(this); this.hud.q('#cv-radar').onclick = () => (this.map.open ? this.closeMap() : this.openMap());
-    this.mode = 'menu'; this.t = 0; this.last = performance.now(); this.fpsAcc = 0; this.fpsN = 0; this.fps = 60; this.slowT = 0; this.fastT = 0;
+    this.labels = document.createElement('div'); this.labels.style.cssText = 'position:absolute;inset:0;pointer-events:none;overflow:hidden'; this.hudEl.prepend(this.labels); this.labelPool = []; this.threat = new Threat(this.hudEl); this.lastFire = new Map(); this.markers = new Markers(this); this.hud.q('#cv-radar').onclick = () => (this.map.open ? this.closeMap() : this.openMap());
+    this.mode = 'menu'; this.t = 0; this.last = performance.now(); this.fpsAcc = 0; this.fpsN = 0; this.fps = 60; this.slowT = 0; this.fastT = 0; this.cine = { t: 0, dur: 0, k: 1, cool: 0 }; this.timeScale = 1; this.myHit = new Map();
     this.weather = { bliz: 0, storm: 0.1, rain: 0, fog: 0.05, windDir: 0.6, windSpeed: 6, tod: 0.42 };
     this.ents = new Map(); this.projs = new Map(); this.me = null; this.camMode = 'chase'; this.zoom = 1; this.yard = { yaw: 0.6, pitch: 0.22, dist: 1, ship: null }; this.hudHidden = false;
     this.beams = []; this.dmgFlash = 0; this.sendAcc = 0; this.seq = 0; this.hudT = 0; this.radarT = 0; this.miniT = 0; this.ambT = 0; this.sel = 0; this.terr = []; this.mission = null; this.pc = 0; this.onEvent = () => {};
@@ -77,7 +78,7 @@ export class Game {
     if (this.yard.ship) this.yard.ship.root.visible = false; this.lastFireSel = -1; this.alliance = w.alliance || ''; this.lowHpBeep = 0;
     if (w.player) this.hudPlayer = w.player;
   }
-  clearBattle() {
+  clearBattle() { this.threat?.clear(); this.lastFire?.clear();
     for (const e of this.ents.values()) this.removeEnt(e); this.ents.clear(); for (const p of this.projs.values()) this.scene.remove(p.mesh); this.projs.clear();
     if (this.me) { this.scene.remove(this.me.mesh.root); disposeShip(this.me.mesh); this.me = null; }
     for (const b of this.beams) this.scene.remove(b); this.beams = []; this.map.open && this.closeMap(); this.mission = null; this.ready = false;
@@ -121,6 +122,7 @@ export class Game {
       const [id, ty, w, x, yy, z, vx, vy, vz, owner] = p; pseen.add(id); let P = this.projs.get(id);
       if (!P && me?.S && owner !== me.id) { const dd = Math.hypot(x - me.S.x, z - me.S.z); if (ty === 't' && dd < 1600) Callouts.say('torpedo'); else if (ty === 'm' && dd < 2600) Callouts.say('missile'); }
       if (!P) { P = { id, ty, w, owner, mesh: this.buildProjMesh(ty, w), pos: new THREE.Vector3(x, yy, z), age: 0, trail: 0 }; this.scene.add(P.mesh); this.projs.set(id, P); }
+      if (me?.S && owner !== me.id && (ty === 't' || ty === 'm') && Math.hypot(x - me.S.x, z - me.S.z) < 3000) this.threat.pulse('p' + id, x, z, ty === 't' ? 'TORPEDO' : 'MISSILE', 0.6, 'proj');
       P.sx = x; P.sy = yy; P.sz = z; P.vx = vx; P.vy = vy; P.vz = vz; P.st = now;
     }
     for (const [id, P] of this.projs) if (!pseen.has(id)) { this.scene.remove(P.mesh); this.projs.delete(id); }
@@ -148,16 +150,17 @@ export class Game {
   handleEvent(ev) {
     const me = this.me, fx = this.fx; const dist = (x, z) => (me?.S ? Math.hypot(x - me.S.x, z - me.S.z) : 0);
     switch (ev.k) {
-      case 'fire': { const w = WEAPONS[ev.w]; if (!w) break; const dx = Math.sin(ev.hd), dz = -Math.cos(ev.hd); const big = ev.w === 'cannon_main' ? 1.8 : ev.w === 'cannon_sec' ? 1 : 0.5;
+      case 'fire': { const w = WEAPONS[ev.w]; if (!w) break; if (!me || ev.id !== me.id) this.lastFire.set(ev.id, { x: ev.x, z: ev.z, t: this.t }); const dx = Math.sin(ev.hd), dz = -Math.cos(ev.hd); const big = ev.w === 'cannon_main' ? 1.8 : ev.w === 'cannon_sec' ? 1 : 0.5;
         this.flashAt(ev.x, ev.y + 3, ev.z, big ? 900 : 260);
         if (w.kind === 'gun') fx.muzzle(ev.x, ev.y, ev.z, dx, dz, big); else if (w.kind === 'missile') { fx.muzzle(ev.x, ev.y + 4, ev.z, 0, 0, 1.2); fx.smokeTrail(ev.x, ev.y + 4, ev.z, 3); }
         Audio.sfx(w.sfx, { x: ev.x, y: ev.y, z: ev.z }, 1); const E = this.ents.get(ev.id); if (E) { E.aimUntil = this.t + 3; E.aimDir = ev.hd; } if (me && ev.id === me.id) fx.shake = Math.max(fx.shake, ev.w === 'cannon_main' ? 0.5 : 0.12); break; }
       case 'ex': { const size = clamp(ev.r / 11, 0.5, 4); this.flashAt(ev.x, ev.y + 4, ev.z, 1500 * size); fx.explosion(ev.x, ev.y, ev.z, size, !!ev.air); if (ev.w) fx.splash(ev.x, ev.z, size); Audio.sfx('expl', { x: ev.x, y: ev.y, z: ev.z }, size, dist(ev.x, ev.z)); break; }
       case 'sp': fx.splash(ev.x, ev.z, ev.s === 2 ? 2.2 : 1); Audio.sfx('splash', { x: ev.x, y: 0, z: ev.z }, ev.s === 2 ? 1.6 : 0.8); break;
       case 'hit': { for (let i = 0; i < 6; i++) fx.add.add(ev.x, ev.y, ev.z, fx.rnd(14), Math.random() * 14, fx.rnd(14), 0.35, 1.0, 0.2, [1, 0.9, 0.5, 1], [1, 0.4, 0, 0], 20, 0.3); Audio.sfx('hit', { x: ev.x, y: ev.y, z: ev.z }, 1);
-        if (me && ev.t === me.id) { this.dmgFlash = Math.min(1, 0.3 + ev.d / 400); fx.shake = Math.max(fx.shake, Math.min(1, ev.d / 300)); }
+        if (me && ev.a === me.id) this.myHit.set(ev.t, this.t);
+        if (me && ev.t === me.id) { if (me.you && ev.d >= me.you.mhp * 0.3) this.slowMo(1.0, 0.3); this.onHitMe(ev, me); this.dmgFlash = Math.min(1, 0.3 + ev.d / 400); fx.shake = Math.max(fx.shake, Math.min(1, ev.d / 300)); }
         if (me && ev.a === me.id) { Callouts.say('hit'); this.hitMark = 0.25; this.addFloater(ev.x, ev.y + 8, ev.z, String(ev.d), ev.c ? '#ffb020' : '#fff'); } break; }
-      case 'sink': { if (me && ev.id === me.id) Callouts.say('abandon'); this.flashAt(ev.x, 12, ev.z, 5000); fx.explosion(ev.x, 8, ev.z, 3, false); fx.debris(ev.x, 8, ev.z, 20, 2); Audio.sfx('sink', { x: ev.x, y: 0, z: ev.z }, 1); Audio.sfx('expl', { x: ev.x, y: 5, z: ev.z }, 3, dist(ev.x, ev.z)); break; }
+      case 'sink': { if (me && ev.id === me.id) { Callouts.say('abandon'); this.slowMo(2.6, 0.2, true); } else if (me && this.t - (this.myHit.get(ev.id) ?? -99) < 2.5 && dist(ev.x, ev.z) < 2500) this.slowMo(1.8, 0.25); this.flashAt(ev.x, 12, ev.z, 5000); fx.explosion(ev.x, 8, ev.z, 3, false); fx.debris(ev.x, 8, ev.z, 20, 2); Audio.sfx('sink', { x: ev.x, y: 0, z: ev.z }, 1); Audio.sfx('expl', { x: ev.x, y: 5, z: ev.z }, 3, dist(ev.x, ev.z)); break; }
       case 'ping': { this.hud.ping.push({ x: ev.x, z: ev.z, t: performance.now() / 1000 }); Audio.sfx('ping', { x: ev.x, y: -5, z: ev.z }, 1); break; }
       case 'lt': { this.world.strike(ev.x, ev.z); Audio.sfx('thunder', { x: ev.x, y: 100, z: ev.z }, 1, dist(ev.x, ev.z));
         if (ev.hit) { fx.explosion(ev.x, 14, ev.z, 0.8, true); for (let i = 0; i < 10; i++) fx.add.add(ev.x, 14, ev.z, fx.rnd(30), Math.random() * 25, fx.rnd(30), 0.5, 1.4, 0.2, [0.8, 0.9, 1, 1], [0.4, 0.6, 1, 0], 20, 0.2); this.flashAt(ev.x, 20, ev.z, 4000); if (me && ev.hit === me.id) { Callouts.say('lightning'); fx.shake = Math.max(fx.shake, 1); this.dmgFlash = 0.8; this.onEvent({ k: 'toast', msg: '⚡ Lightning strike!', bad: 1 }); } }
@@ -215,6 +218,7 @@ export class Game {
     Audio.listener?.(cam.position, cam.getWorldDirection(tmpV));
   }
   battleFrame(dt) {
+    this.cineTick(dt); const sd = dt * this.timeScale;
     const me = this.me, S = me.S, def = me.def, ctl = this.controls.s, cam = this.camera, w = this.weather;
     w.tod = (w.tod + dt / 900) % 1; // run clock locally between server syncs
     const lw = localWeather(w, S.x, S.z);
@@ -243,7 +247,7 @@ export class Game {
     // -- projectiles
     this.updateProjs(dt);
     // -- world / fx / audio
-    const info = this.world.update(dt, this.t, cam, w, w.tod); this.fx.update(dt, cam.position); this.envFx(dt, cam, S, lw, w);
+    const info = this.world.update(sd, this.t, cam, w, w.tod); this.fx.update(sd, cam.position); this.envFx(sd, cam, S, lw, w);
     if (this.fx.shake > 0) { const k = this.fx.shake * 0.5 * (this.settings.shake ?? 1); cam.position.x += (Math.random() - 0.5) * k; cam.position.y += (Math.random() - 0.5) * k; cam.position.z += (Math.random() - 0.5) * k; }
     Audio.listener(cam.position, cam.getWorldDirection(tmpV)); this.ambT -= dt;
     if (this.ambT <= 0) { this.ambT = 0.1; const you = me.you; Audio.updateAmbient({ speedFrac: S.spd / (me.st.maxSpeed || 20), wind: clamp(w.windSpeed / 34, 0, 1), rain: lw.rain, sea: clamp(lw.sea, 0, 1), bliz: lw.bliz, underwater: cam.position.y < 0, lowHp: !!you && me.alive && you.hp / you.mhp < 0.25, engineBase: 38 + Math.min(40, def.len * 0.1) }); }
@@ -341,12 +345,24 @@ export class Game {
   }
   updateLabels(dt) {
     const cam = this.camera, W = innerWidth, H = innerHeight; this.markers.update(dt);
+    { const fw = new THREE.Vector3(); cam.getWorldDirection(fw); this.threat.update(dt, this.me?.S, Math.atan2(fw.x, -fw.z)); }
     for (let i = this.floaters.length - 1; i >= 0; i--) { const f = this.floaters[i]; f.t += dt; tmpV.set(f.x, f.y + f.t * 8, f.z).project(cam); if (f.t > 1.1 || tmpV.z > 1) { f.el.remove(); this.floaters.splice(i, 1); continue; } f.el.style.opacity = 1 - f.t / 1.1; f.el.style.transform = `translate(${(tmpV.x * 0.5 + 0.5) * W}px,${(-tmpV.y * 0.5 + 0.5) * H}px)`; }
   }
   hudState() {
     const me = this.me, y = me.you, S = me.S; const ents = []; for (const E of this.ents.values()) if (E.last) ents.push({ id: E.id, x: E.x ?? E.last.x, z: E.z ?? E.last.z, h: E.h ?? E.last.h, r: E.r, a: E.dead ? 1 : 0, d: E.last.d });
     const range = clamp(me.st.radar * (me.you?.cp?.radar > 0 ? 1 : 0.3), 600, 4000);
     return { you: { ...y, x: S.x, z: S.z, h: S.hdg, sonarRange: me.def.sonar || 0 }, def: me.def, ents, range, mission: this.mission, lockId: y.lock, lockT: y.lt || null, weaponsManual: this.weaponsManual(), sel: this.sel, thr: this.controls.s.thr, speedKn: Math.round(Math.abs(S.spd) * 1.944), hdgDeg: Math.round(((S.hdg * 180) / Math.PI + 360) % 360), alive: me.alive, alliance: this.alliance, fps: this.fps, ping: Net.ping, showFps: this.settings.showFps, terr: this.terr, allianceNames: this.allianceNames };
+  }
+  slowMo(dur, k, force) { // cinematic slow motion: effects, particles, water and animation slow down; the authoritative sim and your controls stay real-time
+    const c = this.cine; if (this.settings.cinematic === false) return; if (!force && (c.cool > 0 || c.t > 0)) return; c.t = c.dur = dur; c.k = k; c.cool = dur + 7; document.body.classList.add('cine');
+  }
+  cineTick(dt) { const c = this.cine; if (c.cool > 0) c.cool -= dt; if (c.t > 0) { c.t -= dt; const u = c.t / c.dur, e = Math.min(1, u * 5, (1 - u) * 6 + 0.25); this.timeScale = 1 - (1 - c.k) * Math.max(0, Math.min(1, e)); if (c.t <= 0) { this.timeScale = 1; document.body.classList.remove('cine'); } } }
+  onHitMe(ev, me) { // who hit me, and from where
+    const A = ev.a && this.ents.get(ev.a), lf = ev.a && this.lastFire.get(ev.a); const pos = A?.last ? { x: A.last.x, z: A.last.z } : lf && this.t - lf.t < 12 ? lf : null;
+    if (!pos || !me.S) { this.threat.say('HIT BY UNSEEN ENEMY — check radar / sonar'); return; }
+    const d = Math.hypot(pos.x - me.S.x, pos.z - me.S.z), b = bearingOf(pos.x - me.S.x, pos.z - me.S.z), nm = A?.n || 'enemy';
+    { const rel = ((b - me.S.hdg * 180 / Math.PI) % 360 + 540) % 360 - 180; Callouts.say(Math.abs(rel) < 45 ? 'atk_front' : Math.abs(rel) > 135 ? 'atk_aft' : rel < 0 ? 'atk_port' : 'atk_starboard'); }
+    this.threat.pulse('a' + ev.a, pos.x, pos.z, nm.toUpperCase().slice(0, 12), 5); this.threat.say(`HIT FROM ${String(b).padStart(3, '0')}° ${compass(b)} · ${nm} · ${d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1) + ' km'}`);
   }
   updateHud(dt, info) {
     const me = this.me; if (!me.you || this.hudHidden) return; const S = this.hudState(); this.hudT -= dt; this.radarT -= dt; this.miniT -= dt;
