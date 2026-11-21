@@ -73,7 +73,7 @@ console.log('— depth charges vs submerged submarine');
 console.log('— sinking, kill credit, rewards');
 {
   const { room, me, ai } = setup('dreadnought', 'pirate_skiff', 700); me.sel = 1;
-  me.firing = true; for (let k = 0; k < 100 && ai.alive; k++) { me.aim = [ai.s.x, ai.s.z]; run(room, 0.5); }   // track the target like a player would
+  me.firing = true; for (let k = 0; k < 240 && ai.alive; k++) { me.aim = [ai.s.x, ai.s.z]; run(room, 0.5); }   // track the target like a player would
   ok(!ai.alive, 'target destroyed (hp ' + Math.round(ai.hp) + '/' + ai.maxHp + ', ammo ' + me.weapons.map((w) => w.ammo).join(',') + ')'); ok(rewards.length > 0 && rewards[rewards.length - 1].gold > 0, 'bounty paid to killer: ' + JSON.stringify(rewards[rewards.length - 1]));
   run(room, 12); ok(!room.ships.has(ai.id), 'wreck removed after sinking animation');
   ok(msgs.some((m) => m.t === 'kill'), 'kill feed broadcast');

@@ -2,11 +2,12 @@
 import '../../party/shims/node-env.js';
 import { Hub } from '../../server/hub.js';
 import { makeApi } from '../../server/api.js';
+import * as DB from '../../server/db.js';
 import { Transport } from './net.js';
 
 export async function startHost(peer, Party) {
   if (Party.discord) globalThis.__penv.DISCORD_INVITE = Party.discord;
-  const hub = new Hub(); hub.party = true; const router = makeApi(hub); globalThis.__wcHub = hub;
+  const hub = new Hub(); hub.party = true; DB.setPartyOpen(true); const router = makeApi(hub); globalThis.__wcHub = hub;
   const mkSrv = (send, onClose) => { // server-side WebSocket-like object handed to Hub.onConnect
     const h = {}; let closed = false;
     const s = { readyState: 1, on(ev, fn) { h[ev] = fn; }, send(d) { if (!closed) send({ a: 'ws', d }); }, close(code = 1000) { if (closed) return; closed = true; s.readyState = 3; onClose(code); h.close?.(); }, _msg(d) { if (!closed) h.message?.(d); }, _gone() { if (!closed) { closed = true; s.readyState = 3; h.close?.(); } } };

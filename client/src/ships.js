@@ -98,6 +98,24 @@ function mats(def, paint) {
   return m;
 }
 
+// ---------------------------------------------------------------- hull styles
+// Each class gets its own hull construction so silhouettes differ at a glance.
+//  bow: taper (0 fine..1 blunt) | fl: topside flare (<0 = tumblehome) | wl: underwater width factor | rake: stem lean | bil: bilge exponent (>1 = deeper V)
+//  chine: hard-chine planing hull | sb: extra bow sheer | fast: raked wedge cabin
+const STYLE = {
+  viper: { k: 'fast', bow: 0.18, fl: 0.9, wl: 0.8, rake: 2.2, bil: 1.9, chine: true, sb: 1.1, fast: true }, sentinel: { k: 'fast', bow: 0.2, fl: 0.8, wl: 0.82, rake: 1.9, bil: 1.8, chine: true, sb: 0.95, fast: true },
+  hornet: { k: 'fast', bow: 0.22, fl: 0.8, wl: 0.84, rake: 1.8, bil: 1.7, chine: true, sb: 0.9, fast: true }, bulwark: { k: 'gunboat', bow: 0.3, fl: 0.9, wl: 0.9, rake: 1.5, bil: 1.3, chine: true, sb: 0.7, fast: true },
+  havoc: { k: 'sleek', bow: 0.28, fl: 0.9, wl: 0.9, rake: 1.4, bil: 1.1, sb: 0.55 }, tempest: { k: 'sleek', bow: 0.3, fl: 0.8, wl: 0.92, rake: 1.2, bil: 1.0, sb: 0.5 }, corsair: { k: 'sleek', bow: 0.32, fl: 1.1, wl: 0.9, rake: 1.6, bil: 1.0, sb: 0.7 },
+  marlin: { k: 'tri', bow: 0.2, fl: 2.4, wl: 0.62, rake: 1.0, bil: 1.2, sb: 0.35 },
+  aegis: { k: 'knuckle', bow: 0.26, fl: 0.7, wl: 0.95, rake: 1.1, bil: 1.1, chine: true, sb: 0.5 }, titan: { k: 'knuckle', bow: 0.3, fl: 0.6, wl: 0.95, rake: 1.2, bil: 1.1, chine: true, sb: 0.5 }, sentry: { k: 'knuckle', bow: 0.28, fl: 0.7, wl: 0.95, rake: 1.0, bil: 1.1, chine: true, sb: 0.45 }, valkyrie: { k: 'knuckle', bow: 0.3, fl: 0.9, wl: 0.95, rake: 1.2, bil: 1.1, sb: 0.55 },
+  phantom: { k: 'stealth', bow: 0.1, fl: -0.7, wl: 1.0, rake: 0.5, bil: 1.4, chine: true, sb: 0.25 },
+  dreadnought: { k: 'classic', bow: 0.34, fl: 0.4, wl: 1.0, rake: 1.7, bil: 0.75, sb: 0.8 }, bastion: { k: 'classic', bow: 0.4, fl: 0.3, wl: 1.0, rake: 1.9, bil: 0.7, sb: 0.85 }, atomic: { k: 'classic', bow: 0.25, fl: 0.7, wl: 1.0, rake: 1.2, bil: 0.9, sb: 0.55 }, leviathan: { k: 'classic', bow: 0.3, fl: 0.5, wl: 1.0, rake: 1.6, bil: 0.75, sb: 0.7 },
+  frostbreaker: { k: 'ice', bow: 0.7, fl: 1.6, wl: 1.0, rake: 1.3, bil: 0.55, sb: 0.4 }, mercy: { k: 'hospital', bow: 0.45, fl: 0.9, wl: 0.95, rake: 0.8, bil: 0.9, sb: 0.4 },
+  falcon: { k: 'amph', bow: 0.62, fl: 0.4, wl: 1.0, rake: 0.5, bil: 0.55, sb: 0.2 }, landfall: { k: 'amph', bow: 0.6, fl: 0.4, wl: 1.0, rake: 0.4, bil: 0.55, sb: 0.2 },
+  colossus: { k: 'carrier', bow: 0.38, fl: 1.2, wl: 1.0, rake: 0.9, bil: 0.8, sb: 0.3 }, poseidon: { k: 'carrier', bow: 0.34, fl: 1.2, wl: 1.0, rake: 0.9, bil: 0.8, sb: 0.3 },
+};
+export const hullStyle = (def) => { const st = STYLE[def.id]; return st ? { ...def.design, ...st, bow: st.bow, flare: st.fl, sty: st } : def.design; };
+
 // ---------------------------------------------------------------- hull loft
 function halfBeam(t, B, bow) {
   let w = 1; const bs = 0.40 + bow * 0.16;                           // where the bow taper starts (fine entry, full midbody)
@@ -107,22 +125,23 @@ function halfBeam(t, B, bow) {
 }
 export function hullGeometry(L, B, fb, D, design, paint, N = 22) {
   // v2: round bilge, flared topsides, raked stem, sheer dip, hard colour bands (antifouling / boot-top / topside)
-  const hi = N >= 20; N = hi ? Math.max(N, 44) : N; const BIL = hi ? 8 : 3;
-  const pos = [], col = [], uv = [], idx = [], pc = new THREE.Color(paint), anti = new THREE.Color(0x5a1d17), boot = new THREE.Color(0x2a2220), rk = (design.rake ?? 1) * L * 0.035;
+  const sty = design.sty || {}; const hi = N >= 20; N = hi ? Math.max(N, 44) : N; const BIL = sty.chine ? 3 : hi ? 8 : 3;
+  const pos = [], col = [], uv = [], idx = [], pc = new THREE.Color(paint), anti = new THREE.Color(0x5a1d17), boot = new THREE.Color(0x2a2220), rk = (sty.rake ?? design.rake ?? 1) * L * 0.035;
   const stations = []; let R = 0;
   for (let i = 0; i <= N; i++) {
     const t = i / N, z = L / 2 - t * L, w = halfBeam(t, B, design.bow ?? 0.35);
-    const sheer = fb * (1 + 0.5 * smooth(0.62, 1, t) - 0.07 * Math.sin(Math.PI * t)) + (t < 0.12 ? fb * 0.08 * (1 - t / 0.12) : 0);
-    const fl = 1 + (design.flare ?? 0.3) * 0.2 * (0.35 + 0.65 * smooth(0.25, 1, t)), wd = w * fl, bu = Math.min(1.1, sheer * 0.3);
+    const sheer = fb * (1 + (sty.sb ?? 0.5) * smooth(0.55, 1, t) - 0.07 * Math.sin(Math.PI * t)) + (t < 0.12 ? fb * 0.08 * (1 - t / 0.12) : 0);
+    const wU = w * (sty.wl ?? 1), fl = 1 + (design.flare ?? 0.3) * 0.2 * (0.35 + 0.65 * smooth(0.25, 1, t)), wd = w * fl, bu = Math.min(1.1, sheer * 0.3);
     const bow = smooth(0.8, 1, t), zr = -rk * bow * bow;            // upper hull leans forward at the stem
     const half = [];                                                  // right side, keel -> deck: [x, y, z, colour]
-    for (let j = 0; j <= BIL; j++) { const a = (j / BIL) * Math.PI / 2; half.push([w * Math.pow(Math.sin(a), 0.85), -D * Math.pow(Math.cos(a), 1.1), z, anti]); }
-    half.push([w, 0, z, boot]);                                       // waterline (colour break)
-    half.push([w + (wd - w) * 0.14, bu, z + zr * 0.15, boot]);
-    half.push([w + (wd - w) * 0.14, bu, z + zr * 0.15, pc]);
-    for (const u of [0.4, 0.7, 1]) half.push([w + (wd - w) * (0.14 + 0.86 * Math.pow(u, 1.4)), bu + (sheer - bu) * u, z + zr * (0.15 + 0.85 * u), pc]);
+    if (sty.chine) { for (const [fx, fy] of [[0.02, 1], [0.5, 0.5], [0.93, 0.1]]) half.push([wU * fx, -D * fy, z, anti]); }   // V bottom with a hard chine
+    else for (let j = 0; j <= BIL; j++) { const a = (j / BIL) * Math.PI / 2; half.push([wU * Math.pow(Math.sin(a), 0.85 * (sty.bil ?? 1)), -D * Math.pow(Math.cos(a), 1.1), z, anti]); }
+    half.push([wU, 0, z, boot]);                                      // waterline (colour break)
+    half.push([wU + (wd - wU) * 0.14, bu, z + zr * 0.15, boot]);
+    half.push([wU + (wd - wU) * 0.14, bu, z + zr * 0.15, pc]);
+    for (const u of [0.4, 0.7, 1]) half.push([wU + (wd - wU) * (0.14 + 0.86 * Math.pow(u, 1.4)), bu + (sheer - bu) * u, z + zr * (0.15 + 0.85 * u), pc]);
     const pts = [...half.slice().reverse().map((q) => [-q[0], q[1], q[2], q[3]]), ...half.slice(1)];
-    R = pts.length; stations.push({ z, w: wd, sheer, wl: w, bu });
+    R = pts.length; stations.push({ z, w: wd, sheer, wl: wU, bu });
     for (let k = 0; k < R; k++) { pos.push(pts[k][0], pts[k][1], pts[k][2]); const c = pts[k][3]; col.push(c.r, c.g, c.b); uv.push(t * L / 10, (pts[k][1] + D) / 7); }
   }
   for (let i = 0; i < N; i++) for (let k = 0; k < R - 1; k++) { const a = i * R + k, b = a + 1, c = (i + 1) * R + k, d = c + 1; idx.push(a, c, b, b, c, d); }
@@ -151,7 +170,7 @@ export function buildShip(def, opts = {}) {
   const nv = navyOf(def); const paint = nv && isNavyPaint(opts.paint) ? nv.grey : opts.paint || (d.stripe ? '#' + d.stripe.toString(16).padStart(6, '0') : '#808080');
   const m = mats(def, paint);
   const hi = new THREE.Group(); hi.name = 'hi';
-  const parts = { turrets: [], rotors: [], windows: m.glass, flag: null, propellers: [], lights: [m.lightR, m.lightG, m.lightW], upg: new THREE.Group(), muzzles: [], sub: !!d.sub, L, B, hU };
+  const parts = { yard: !!opts.yard, turrets: [], rotors: [], windows: m.glass, flag: null, propellers: [], lights: [m.lightR, m.lightG, m.lightW], upg: new THREE.Group(), muzzles: [], sub: !!d.sub, L, B, hU };
   hi.add(parts.upg);
   parts.paint = paint; const glb = (glbKind(def) && !globalThis.__noGlb) ? buildGlbBody(def, opts, hi, m, parts) : false;
   if (glb) { /* GLB art */ } else if (d.sub) buildSub(def, hi, m, parts); else buildSurface({ ...def, loadout: slotLoadout(def, opts.up), _opts: opts }, hi, m, parts, paint, hU, cu);
@@ -165,7 +184,7 @@ export function buildShip(def, opts = {}) {
   let root = hi;
   if (opts.lod !== false) {
     const lod = new THREE.LOD(); lod.addLevel(hi, 0);
-    const low = new THREE.Group(); const fb = def.height * 0.28; const hg = hullGeometry(L, B, fb, def.height * 0.3, d, paint, 8);
+    const low = new THREE.Group(); const fb = def.height * 0.28; const hg = hullGeometry(L, B, fb, def.height * 0.3, hullStyle(def), paint, 8);
     low.add(new THREE.Mesh(hg.hull, m.hull)); if (!d.sub) { const tw = d.tower?.[0]; if (tw) low.add(mesh(new THREE.BoxGeometry(B * 0.4, hU * tw.h, L * tw.l), m.sup, 0, fb + hU * tw.h / 2, -(tw.x || 0) * L, false)); for (const t of d.turrets || []) low.add(mesh(new THREE.BoxGeometry(B * 0.25, hU * 0.5, L * 0.06), m.gun, 0, fb + hU * 0.3, -t.x * L, false)); }
     lod.addLevel(low, Math.max(700, L * 4)); lod.addLevel(new THREE.Group(), Math.max(2600, L * 14));
     root = lod;
@@ -194,7 +213,7 @@ function buildMonster(def) {
 function buildSurface(def, hi, m, parts, paint, hU, cu) {
   const opts2 = def._opts || {};
   const d = def.design, L = def.len, B = def.beam, fb = def.height * 0.28, D = def.height * 0.3;
-  const hg = hullGeometry(L, B, fb, D, d, paint, 24);
+  const hg = hullGeometry(L, B, fb, D, hullStyle(def), paint, 24);
   const hull = new THREE.Mesh(hg.hull, m.hull); hull.castShadow = hull.receiveShadow = true; hi.add(hull);
   parts.stations = hg.stations;
   { // hull number on both bows (not on pirate/dark hulls)
@@ -234,7 +253,7 @@ function buildSurface(def, hi, m, parts, paint, hU, cu) {
   for (const t of d.tower || []) {
     const tw = B * Math.min(0.8, t.w * 0.55), tl = L * t.l, th = hU * t.h, z = -t.x * L, sx = sideOf(t), y0 = dk;
     if (t.pagoda) { let y = y0, w = tw, l = tl; const tiers = 5; for (let i = 0; i < tiers; i++) { const h = th / tiers; const bgp = new THREE.BoxGeometry(w, h, l); { const ua = bgp.attributes.uv; for (let q = 0; q < ua.count; q++) ua.setXY(q, ua.getX(q) * Math.max(1, l / 6), ua.getY(q)); } const b = mesh(bgp, [m.win, m.win, m.sup, m.sup, m.win, m.win], sx, y + h / 2, z); hi.add(b); hi.add(mesh(new THREE.BoxGeometry(w * 1.05, 0.25 * cu, l * 1.05), m.dark, sx, y + h, z, false)); if (i >= 2) { const gw = mesh(new THREE.BoxGeometry(w * 1.02, h * 0.28, l * 1.02), m.glass, sx, y + h * 0.6, z, false); hi.add(gw); } y += h; w *= 0.8; l *= 0.82; } }
-    else if (t.slope || t.stealth) { hi.add(mesh(wedge(tl, th, tw, t.stealth ? 0.5 : 0.28, t.stealth ? 0.4 : 0.06), m.sup, sx, y0, z)); hi.add(mesh(new THREE.BoxGeometry(tw * 0.8, th * 0.12, tl * 0.4), m.glass, sx, y0 + th * 0.78, z - tl * 0.1, false)); }
+    else if (t.slope || t.stealth || hullStyle(def).fast) { const fast = hullStyle(def).fast; hi.add(mesh(wedge(tl, th, tw, t.stealth ? 0.5 : fast ? 0.5 : 0.28, t.stealth ? 0.4 : fast ? 0.12 : 0.06), m.sup, sx, y0, z)); hi.add(mesh(new THREE.BoxGeometry(tw * 0.8, th * 0.12, tl * 0.4), m.glass, sx, y0 + th * 0.78, z - tl * 0.1, false)); }
     else { const bg = new THREE.BoxGeometry(tw, th, tl); for (const a of [bg.attributes.uv]) for (let i = 0; i < a.count; i++) a.setXY(i, a.getX(i) * Math.max(1, tl / 6), a.getY(i) * Math.max(1, th / 6)); hi.add(mesh(bg, [m.win, m.win, m.sup, m.sup, m.win, m.win], sx, y0 + th / 2, z)); hi.add(mesh(new THREE.BoxGeometry(tw * 1.1, th * 0.07, tl * 1.1), m.dark, sx, y0 + th, z, false)); }
     t._top = y0 + th; t._z = z; t._sx = sx;
   }
@@ -331,7 +350,7 @@ export function animateShip(ship, dt, t, opts = {}) {
   const { parts } = ship; if (ship.mixer && !Perf.on) ship.mixer.update(dt);
   if (parts.monster) { const M = parts.monster, k = t * 0.9 + M.ph; if (M.foam) { const f = 1 + 0.06 * Math.sin(k * 1.7); M.foam.scale.set(ship.def.len * 0.7 * f, 1, ship.def.len * 0.7 * f); M.foam.material.opacity = 0.65 + 0.2 * Math.sin(k * 2.1); M.foam.rotation.y = k * 0.05; } M.tilt.rotation.z = Math.sin(k) * 0.05; M.tilt.rotation.y = Math.sin(k * 0.7) * 0.04; M.tilt.position.y = ship.def.height * (0.12 + 0.05 * Math.sin(k * 1.3)); const br = 1 + 0.018 * Math.sin(t * 2.2 + M.ph); M.wrap.scale.set(1, br, 1); return; }
   if (parts.mixers || parts.crew) { // weapon mounts + sailors only animate when the camera is close
-    const near = !opts.cam || ship.hi.getWorldPosition(_wp).distanceTo(opts.cam) < (parts.crew ? 420 : 420) + (parts.L || 0) * 1.2;
+    const near = parts.yard || !opts.cam || ship.hi.getWorldPosition(_wp).distanceTo(opts.cam) < (parts.crew ? 420 : 420) + (parts.L || 0) * 1.2;
     if (parts.crew) parts.crew.group.visible = near;
     if (near) { if (parts.mixers) for (const mx of parts.mixers) mx.update(dt); if (parts.crew) for (const mx of parts.crew.mixers) mx.update(dt); }
   }

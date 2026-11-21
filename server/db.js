@@ -122,13 +122,16 @@ export const nowSec = now;
 // ---------- owner / full-open access (server-authoritative) ----------
 export const OWNER_NAME = (process.env.OWNER_USERNAME || 'Sourabhtilawat').toLowerCase();
 export const isOwnerName = (u) => String(u || '').toLowerCase() === OWNER_NAME;
-export const fullOpen = (p) => !!p && (p.access | 0) >= 1;
+export let PARTY_OPEN = false;                       // room-code (party) games: every player gets every ship, max level, plenty of gold
+export const setPartyOpen = (v) => { PARTY_OPEN = !!v; };
+export const fullOpen = (p) => !!p && (PARTY_OPEN || (p.access | 0) >= 1);
 /** Level used for every unlock gate: full-open accounts are treated as max level, everyone else gets their real level. */
 export const gateLevel = (p) => (fullOpen(p) ? MAX_LEVEL : p.level);
 export const ownerExists = () => !!q.get('SELECT 1 FROM players WHERE access=2');
 /** Make sure a full-open account owns every ship (adds missing ones, never removes anything). Returns number added. */
 export function syncFullOpen(playerId) {
   const p = q.get('SELECT access FROM players WHERE id=?', playerId); if (!fullOpen(p)) return 0;
+  if (PARTY_OPEN) { const g = q.get('SELECT gold FROM players WHERE id=?', playerId); if (g && g.gold < 2000000) addCurrency(playerId, 'gold', 2000000 - g.gold, 'party_open'); }
   let n = 0; const have = new Set(q.all('SELECT ship_id FROM ships_owned WHERE player_id=?', playerId).map((r) => r.ship_id));
   tx(() => { for (const s of SHIPS) if (!have.has(s.id)) { q.run('INSERT INTO ships_owned(player_id,ship_id,upgrades,paint,flag,hp,bought_ts) VALUES(?,?,?,?,?,?,?)', playerId, s.id, '{}', '#b5322b', 'flag_default', 1, now()); n++; } });
   return n;

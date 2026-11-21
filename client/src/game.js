@@ -68,7 +68,7 @@ export class Game {
   setShowcase(spec) {
     this.settings.showcase = spec; if (this.yard.ship) { this.scene.remove(this.yard.ship.root); disposeShip(this.yard.ship); this.yard.ship = null; }
     if (!spec) return; const def = DEF_BY_ID[spec.id]; if (!def) return;
-    const s = buildShip(def, { paint: spec.paint, flag: spec.flag, up: spec.up, lod: false }); s.root.rotation.order = 'YXZ'; this.scene.add(s.root); this.yard.ship = s; this.yard.def = def;
+    const s = buildShip(def, { paint: spec.paint, flag: spec.flag, up: spec.up, lod: false, yard: true }); s.root.rotation.order = 'YXZ'; this.scene.add(s.root); this.yard.ship = s; this.yard.def = def;
   }
   async enterBattle(w) {
     this.clearBattle(); const def = DEF_BY_ID[w.ship.id]; const up = w.ship.up || {};

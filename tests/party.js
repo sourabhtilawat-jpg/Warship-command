@@ -14,6 +14,7 @@ try {
   await register(H, 'hosty'); ok(true, 'host registered an account against its in-browser database');
   const G = await open('guest'); await G.fill('#pg-code', code); await G.click('#pg-join'); await G.waitForSelector('#party-badge', { timeout: 30000 }); ok(true, 'guest joined by code over WebRTC');
   await register(G, 'guesty'); ok(true, 'guest registered through the host');
+  { const me = await G.evaluate(() => window.__wc.api('/me')); const total = await G.evaluate(() => window.__wc.api('/shop/ships').then((x) => x.length).catch(() => 0)); ok(me.owned.length >= 26 && me.gold >= 2000000, `party room: guest owns all ships (${me.owned.length}) and has ${me.gold} gold`); }
   for (const p of [H, G]) { await p.locator('#home-play').click({ timeout: 30000 }); await p.fill('#d-fleet', 'crew').catch(() => {}); await p.click('#d-go'); }
   await Promise.all([H, G].map((p) => p.waitForFunction(() => window.__wc?.game?.ready, null, { timeout: 40000 })));
   ok(true, 'both players deployed into a live battle');

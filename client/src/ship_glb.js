@@ -54,7 +54,7 @@ export function mountWeapons(def, opts, hi, parts, L, B, s, deckY, proc) {
 
 /** Sailors: an officer on the bridge wing, gunner+loader pairs at the guns, deck crew along the rails. Cosmetic, client-only. */
 export function addCrew(def, hi, parts, L, B, s, deckY, deckFn) {
-  const cs = 0.8 * Math.max(1, Math.min(2.6, Math.sqrt(L / 60))) * 1.5, group = new THREE.Group(); group.name = 'crew'; const mixers = []; let seed = 1; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const cs = 0.8 * Math.max(1, Math.min(2.6, Math.sqrt(L / 60))) * 1.5 * (parts.yard ? 2.2 : 1), group = new THREE.Group(); group.name = 'crew'; const mixers = []; let seed = 1; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const put = (key, x, z, ry) => {
     if (!Models.has(key)) return; const made = Models.make(key); if (!made) return;
     const o = new THREE.Group(); o.add(made.scene); o.scale.setScalar(cs); o.position.set(x, deckFn ? deckFn(z) : deckY, z); o.rotation.y = ry; group.add(o);

@@ -59,6 +59,7 @@ export function makeApi(hub) {
   r.post('/logout', auth, wrap((req) => { DB.q.run('DELETE FROM sessions WHERE player_id=?', req.p.id); return { ok: true }; }));
 
   const profile = (p) => {
+    DB.syncFullOpen(p.id); p = DB.q.get('SELECT * FROM players WHERE id=?', p.id) || p;   // party rooms: everything unlocked
     const lv = levelFromXp(p.xp); const owned = DB.ownedShips(p.id); const st = DB.getStats(p.id); st.maxTier = DB.maxTierOwned(p.id);
     const a = AL.allianceOf(p.id);
     return {
