@@ -24,6 +24,8 @@ vec3 skyCol(vec3 d, vec3 top, vec3 hor, vec3 sunDir, vec3 sunCol, float night){
   return c;
 }`;
 
+// user-supplied high-detail harbour scenes (Z-up, vertex-coloured, 130 x 130 m footprint), one per naval/port island
+const HARBOUR = { spawn: 'harbour_carrier', fort: 'harbour_hq', port: 'harbour_cargo', drydock: 'harbour_yard', frost: 'harbour_sub' };
 export class World {
   constructor(renderer, quality = 2) {
     this.r = renderer; this.q = quality; this.scene = new THREE.Scene(); this.t = 0;
@@ -136,7 +138,7 @@ export class World {
     const d = Math.hypot(x, z) / i.r, k = Math.max(0, 1 - Math.pow(d / 0.95, 2));
     let n = fbm(x / 70 + i.seed, z / 70 + i.seed * 1.7, i.seed);
     let h = i.h * Math.pow(k, 1.15) * (0.55 + 0.9 * n);
-    if (i.kind === 'base' || i.kind === 'port' || i.kind === 'shipyard') { const flat = 1 - smooth(0.32, 0.72, d); h = lerp(h, 5.5, flat); }
+    if (i.kind === 'base' || i.kind === 'port' || i.kind === 'shipyard') { const flat = 1 - smooth(0.32, 0.72, d); h = lerp(h, HARBOUR[i.id] && Models.has(HARBOUR[i.id]) ? 0.1 : 5.5, flat); }
     if (i.kind === 'oil') return -50;
     return h - 6 * (1 - k) * (1 - k) - 3 * (1 - k);
   }
@@ -178,6 +180,12 @@ export class World {
     };
     for (const isl of ISLANDS) {
       const g = this.islandGroup.getObjectByName(isl.id); if (!g) continue;
+      const hk = HARBOUR[isl.id];
+      if (hk && Models.has(hk)) { // swap the procedural boxes for the detailed harbour, sitting on a flattened, low island
+        const terr = g.children.find((c) => c.isMesh); for (const c of [...g.children]) if (c !== terr) g.remove(c);
+        const sc = (isl.r * 1.55) / 130, a0 = isl.seed * 0.9; const o = put(hk, g, 0, 1.0, 0, sc, sc, sc, a0); if (o) { const m = o.children[0]; m.rotation.x = -Math.PI / 2; m.traverse((c) => { if (c.name === 'ocean') c.visible = false; if (c.isMesh && c.material) { c.material.vertexColors = true; c.material.roughness = 0.8; c.material.metalness = 0.15; c.material.needsUpdate = true; } }); }
+        continue;
+      }
       const key = MT[isl.id] || (isl.kind === 'glacier' ? (isl.seed % 2 ? 'single' : 'twin') : null);
       if (key && Models.has(key)) {
         const bb = Models.box(key), w = bb.max.x - bb.min.x, hgt = bb.max.y - bb.min.y; const sx = (isl.r * 1.7) / w, sy = isl.h / hgt;
