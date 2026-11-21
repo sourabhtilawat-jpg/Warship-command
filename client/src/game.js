@@ -20,7 +20,7 @@ import { Perf } from './perf.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const PRESETS = {
-  low: { q: 0, pr: 0.75, fx: 0.4, label: 'Low' }, medium: { q: 1, pr: 1, fx: 0.7, label: 'Medium' },
+  low: { q: 0, pr: 0.75, fx: 0.4, label: 'Low' }, medium: { q: 1, pr: 1.25, fx: 0.7, label: 'Medium' },
   high: { q: 2, pr: 1.5, fx: 1, label: 'High' }, ultra: { q: 3, pr: 2, fx: 1.4, label: 'Ultra' },
 };
 export function defaultPreset() { const m = matchMedia('(pointer:coarse)').matches; const mem = navigator.deviceMemory || 4; return m ? (mem >= 6 ? 'medium' : 'low') : 'high'; }
@@ -30,7 +30,7 @@ const tmpV = new THREE.Vector3(), tmpV2 = new THREE.Vector3(), tmpQ = new THREE.
 export class Game {
   constructor(canvas, hudRoot, controls, settings) {
     this.canvas = canvas; this.controls = controls; this.settings = settings; this.preset = Perf.on ? PRESETS.low : (PRESETS[settings.preset] || PRESETS.high);
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: this.preset.q >= 2, powerPreference: 'high-performance', alpha: false });
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: this.preset.q >= 1, powerPreference: 'high-performance', alpha: false });
     this.basePR = Math.min(devicePixelRatio || 1, Perf.on ? 0.75 : this.preset.pr); this.prScale = 1;
     this.renderer.setPixelRatio(this.basePR); this.renderer.setSize(innerWidth, innerHeight, false);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 0.95;

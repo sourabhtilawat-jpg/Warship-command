@@ -182,8 +182,8 @@ export class World {
       const g = this.islandGroup.getObjectByName(isl.id); if (!g) continue;
       const hk = HARBOUR[isl.id];
       if (hk && Models.has(hk)) { // swap the procedural boxes for the detailed harbour, sitting on a flattened, low island
-        const terr = g.children.find((c) => c.isMesh); for (const c of [...g.children]) if (c !== terr) g.remove(c);
-        const sc = (isl.r * 1.55) / 130, a0 = isl.seed * 0.9; const o = put(hk, g, 0, 5.6, 0, sc, sc, sc, a0); if (o) { const m = o.children[0]; m.rotation.x = -Math.PI / 2; m.traverse((c) => { if (c.name === 'ocean') c.visible = false; if (c.isMesh && c.material) { c.material.vertexColors = true; c.material.roughness = 0.85; c.material.metalness = 0.1; c.material.color.setScalar(0.62); c.material.needsUpdate = true; } }); }
+        for (const c of [...g.children]) g.remove(c);                       // no island disc: the harbour is a free-standing quay complex on the water
+        const sc = (isl.r * 1.55) / 130, a0 = isl.seed * 0.9; const o = put(hk, g, 0, -3.2, 0, sc, sc, sc, a0); if (o) { const m = o.children[0]; m.rotation.x = -Math.PI / 2; m.traverse((c) => { if (c.name === 'ocean') c.visible = false; if (c.isMesh && c.material) { c.material.vertexColors = true; c.material.roughness = 0.85; c.material.metalness = 0.1; c.material.color.setScalar(0.62); c.material.needsUpdate = true; } }); }
         continue;
       }
       const key = MT[isl.id] || (isl.kind === 'glacier' ? (isl.seed % 2 ? 'single' : 'twin') : null);
@@ -333,7 +333,7 @@ export class World {
     const fogCol = hor.clone().lerp(new THREE.Color(0.02, 0.04, 0.08), night * 0.4); U.uFogCol.value.copy(fogCol);
     if (lw.cold > 0.01) { const ice = new THREE.Color(0.62, 0.76, 0.9).multiplyScalar(0.2 + 0.8 * clamp(day + gold * 0.4 + 0.1, 0, 1)); hor.lerp(ice, lw.cold * 0.3); top.lerp(ice, lw.cold * 0.15); fogCol.lerp(ice, lw.cold * 0.3); U.uCold.value += (lw.cold - U.uCold.value) * Math.min(1, dt * 1.5); U.uTop.value.copy(top); U.uHor.value.copy(hor); U.uFogCol.value.copy(fogCol); }
     if (this.aurora) { const av = lw.cold * smooth(0.45, 0.9, night) * (1 - lw.storm * 0.7); this.aurora.visible = av > 0.02; this.aurora.material.uniforms.uK.value = av; this.aurora.material.uniforms.uT.value = t; this.aurora.position.set(cam.position.x, 0, cam.position.z); }
-    const dens = 0.00022 + lw.fog * 0.0021 + lw.rain * 0.0007 + lw.storm * 0.0004 + lw.cold * 0.0005 + lw.bliz * 0.0016; U.uFogDen.value = dens; this.scene.fog.color.copy(fogCol); this.scene.fog.density = dens;
+    const dens = 0.00013 + lw.fog * 0.0021 + lw.rain * 0.0007 + lw.storm * 0.0004 + lw.cold * 0.0005 + lw.bliz * 0.0016; U.uFogDen.value = dens; this.scene.fog.color.copy(fogCol); this.scene.fog.density = dens;
     this.tide = tideLevel(t, lw.storm); U.uTide.value = this.tide; const P = waveParams(w.windDir, lw.sea); this.wp = P; for (let i = 0; i < 4; i++) { U.uW.value[i].set(P[i].dx, P[i].dz, P[i].k, P[i].amp); U.uS.value[i] = P[i].spd; }
     U.uAmp.value = P[0].amp + P[1].amp; U.uFoam.value = clamp(0.1 + lw.sea * 0.55, 0.1, 0.7);
     this.flash = Math.max(0, this.flash - dt * 3.5); U.uFlash.value = this.flash;

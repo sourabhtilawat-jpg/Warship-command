@@ -8,14 +8,16 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 const GRADE = {
-  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uSun: { value: new THREE.Vector2(0.5, 0.5) }, uRays: { value: 0 }, uVig: { value: 0.32 }, uSat: { value: 1.08 }, uCon: { value: 1.06 }, uGrain: { value: 0.025 }, uAber: { value: 0.0016 }, uAspect: { value: 1.7 }, uWet: { value: 0 } },
+  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uSun: { value: new THREE.Vector2(0.5, 0.5) }, uRays: { value: 0 }, uVig: { value: 0.2 }, uSat: { value: 1.08 }, uCon: { value: 1.06 }, uGrain: { value: 0.01 }, uSharp: { value: 0.9 }, uTexel: { value: new THREE.Vector2(1 / 1920, 1 / 1080) }, uAber: { value: 0.0005 }, uAspect: { value: 1.7 }, uWet: { value: 0 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime,uRays,uVig,uSat,uCon,uGrain,uAber,uAspect,uWet; uniform vec2 uSun; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime,uRays,uVig,uSat,uCon,uGrain,uAber,uAspect,uWet,uSharp; uniform vec2 uSun,uTexel; varying vec2 vUv;
     float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
     void main(){
       vec2 d = vUv - 0.5; float r2 = dot(d * vec2(uAspect, 1.), d * vec2(uAspect, 1.));
       vec2 ab = d * uAber * (0.6 + 2.2 * r2);
       vec3 c = vec3(texture2D(tDiffuse, vUv + ab).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - ab).b);
+      { vec3 n = texture2D(tDiffuse, vUv + vec2(uTexel.x, 0.)).rgb + texture2D(tDiffuse, vUv - vec2(uTexel.x, 0.)).rgb + texture2D(tDiffuse, vUv + vec2(0., uTexel.y)).rgb + texture2D(tDiffuse, vUv - vec2(0., uTexel.y)).rgb; // unsharp mask: crisper edges and textures
+        c += clamp(c - n * 0.25, -0.12, 0.12) * uSharp; }
       if (uRays > 0.001) { // screen-space crepuscular rays toward the sun
         vec2 dir = (uSun - vUv) / 14.; vec2 p = vUv; vec3 acc = vec3(0.); float w = 1.;
         for (int i = 0; i < 14; i++) { p += dir * (0.55 + h(vUv * 91. + float(i)) * 0.45); vec3 s = texture2D(tDiffuse, p).rgb; float l = max(max(s.r, s.g), s.b); acc += s * smoothstep(0.92, 1.0, l) * w; w *= 0.93; }
@@ -43,7 +45,7 @@ export class PostFX {
     this.grade = new ShaderPass(GRADE); this.composer.addPass(this.grade); this.sunV = new THREE.Vector3(); this.rays = q >= 3 ? 0.55 : 0.35;
     this.setSize();
   }
-  setSize() { const s = this.renderer.getDrawingBufferSize(new THREE.Vector2()); this.composer.setSize(s.x, s.y); this.bloom.resolution.set(s.x / 2, s.y / 2); this.grade.uniforms.uAspect.value = s.x / s.y; }
+  setSize() { const s = this.renderer.getDrawingBufferSize(new THREE.Vector2()); this.composer.setSize(s.x, s.y); this.bloom.resolution.set(s.x / 2, s.y / 2); this.grade.uniforms.uTexel.value.set(1 / s.x, 1 / s.y); this.grade.uniforms.uAspect.value = s.x / s.y; }
   render(dt, sunDir, night, storm) {
     this.t += dt; const u = this.grade.uniforms; u.uTime.value = this.t;
     if (sunDir) { this.sunV.copy(sunDir).multiplyScalar(1000).add(this.camera.position).project(this.camera); u.uSun.value.set(this.sunV.x * 0.5 + 0.5, this.sunV.y * 0.5 + 0.5); const inFront = this.sunV.z < 1 ? 1 : 0; u.uRays.value = this.rays * inFront * Math.max(0, Math.min(1, sunDir.y * 2 + 0.1)) * (1 - Math.max(0, Math.min(1, (sunDir.y - 0.55) * 2.5))) * (1 - (night || 0)) * (1 - 0.8 * (storm || 0)); }
