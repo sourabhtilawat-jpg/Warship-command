@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { Perf } from './perf.js';
 import { addDetail, navyOf, isNavyPaint } from './ship_detail.js';
 import { slotLoadout } from '../../shared/data.js';
-import { buildGlbBody, glbKind } from './ship_glb.js';
+import { buildGlbBody, glbKind, mountWeapons, addCrew } from './ship_glb.js';
 import { Models } from './models.js';
 
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -68,6 +68,14 @@ export function flagTexture(id) {
   }, false); cache.tex.set(k, t); return t;
 }
 
+function winTex(emit) {
+  const k = 'win' + emit; if (cache.tex.has(k)) return cache.tex.get(k);
+  const t = canvasTex(128, 128, (g, w, h) => {
+    g.fillStyle = emit ? '#000' : '#aab3ba'; g.fillRect(0, 0, w, h);
+    if (!emit) for (let i = 0; i < 500; i++) { g.fillStyle = `rgba(0,0,0,${Math.random() * 0.1})`; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
+    for (const [y, hh] of [[14, 24], [70, 24]]) for (let x = 6; x < w; x += 22) { g.fillStyle = emit ? '#ffd890' : '#16222c'; g.fillRect(x, y, 16, hh); if (!emit) { g.fillStyle = 'rgba(160,200,230,.35)'; g.fillRect(x, y, 16, 4); } }
+  }, true); cache.tex.set(k, t); return t;
+}
 // ---------------------------------------------------------------- materials
 const M = (o) => new THREE.MeshStandardMaterial(o);
 function mats(def, paint) {
@@ -78,6 +86,7 @@ function mats(def, paint) {
     hull: M({ vertexColors: true, map, bumpMap: map, bumpScale: 1.6, roughness: 0.5, metalness: 0.5, side: THREE.DoubleSide }),
     deck: M({ color: d.dark ? 0x3b3f44 : 0x80868c, map: deckTex(), roughness: 0.85, metalness: 0.15, side: THREE.DoubleSide }),
     sup: M({ color: new THREE.Color(sup).lerp(new THREE.Color(paint), 0.18), map, bumpMap: map, bumpScale: 1.2, roughness: 0.55, metalness: 0.35 }),
+    win: M({ color: new THREE.Color(sup).lerp(new THREE.Color(paint), 0.12), map: winTex(false), emissiveMap: winTex(true), emissive: 0xffd27a, emissiveIntensity: 0, roughness: 0.5, metalness: 0.3 }),
     dark: M({ color: 0x1b1e22, roughness: 0.7, metalness: 0.5 }),
     gun: M({ color: d.dark ? 0x2a2e33 : 0x5d646b, map, bumpMap: map, bumpScale: 0.8, roughness: 0.45, metalness: 0.7 }),
     radome: M({ color: 0xeceff1, roughness: 0.35, metalness: 0.1 }),
@@ -91,28 +100,37 @@ function mats(def, paint) {
 
 // ---------------------------------------------------------------- hull loft
 function halfBeam(t, B, bow) {
-  let w = 1; const bs = 0.5 + bow * 0.25;
-  if (t > bs) { const u = (t - bs) / (1 - bs); w = Math.pow(Math.max(0, 1 - Math.pow(u, 1.5 + (0.6 - bow) * 2.4)), 0.7 + bow * 1.3); }
-  if (t < 0.1) w *= 0.8 + 0.2 * (t / 0.1);
+  let w = 1; const bs = 0.40 + bow * 0.16;                           // where the bow taper starts (fine entry, full midbody)
+  if (t > bs) { const u = (t - bs) / (1 - bs); w = Math.pow(Math.max(0, 1 - Math.pow(u, 1.55 + (0.6 - bow) * 1.2)), 0.82 + bow * 0.5); }
+  if (t < 0.16) w *= 0.74 + 0.26 * Math.sqrt(t / 0.16);              // cruiser stern
   return w * B / 2;
 }
 export function hullGeometry(L, B, fb, D, design, paint, N = 22) {
-  const pos = [], col = [], uv = [], idx = [], R = 12; const pc = new THREE.Color(paint), anti = new THREE.Color(0x4a1a16), boot = new THREE.Color(0x3a1512);
-  const stations = [];
+  // v2: round bilge, flared topsides, raked stem, sheer dip, hard colour bands (antifouling / boot-top / topside)
+  const hi = N >= 20; N = hi ? Math.max(N, 44) : N; const BIL = hi ? 8 : 3;
+  const pos = [], col = [], uv = [], idx = [], pc = new THREE.Color(paint), anti = new THREE.Color(0x5a1d17), boot = new THREE.Color(0x2a2220), rk = (design.rake ?? 1) * L * 0.035;
+  const stations = []; let R = 0;
   for (let i = 0; i <= N; i++) {
     const t = i / N, z = L / 2 - t * L, w = halfBeam(t, B, design.bow ?? 0.35);
-    const sheer = fb * (1 + 0.5 * smooth(0.62, 1, t)) + (t < 0.12 ? fb * 0.08 * (1 - t / 0.12) : 0);
-    const fl = 1 + (design.flare ?? 0.3) * 0.12 * (0.4 + 0.6 * smooth(0.3, 1, t));
-    const bu = Math.min(1.3, sheer * 0.4), wu = (1 + (fl - 1) * 0.12); const pts = [[-w * fl, sheer], [-w * wu, bu], [-w * wu, bu], [-w, 0], [-w * 0.9, -D * 0.5], [-w * 0.28, -D], [w * 0.28, -D], [w * 0.9, -D * 0.5], [w, 0], [w * wu, bu], [w * wu, bu], [w * fl, sheer]];
-    stations.push({ z, w: w * fl, sheer });
-    for (let k = 0; k < R; k++) { pos.push(pts[k][0], pts[k][1], z); const yy = pts[k][1]; const upperBand = (k === 2 || k === 9) && yy > 0.01; const c = upperBand ? boot : yy > 0.01 ? pc : yy >= -0.01 ? boot : anti; col.push(c.r, c.g, c.b); uv.push(t * L / 10, k / (R - 1) * 3); }
+    const sheer = fb * (1 + 0.5 * smooth(0.62, 1, t) - 0.07 * Math.sin(Math.PI * t)) + (t < 0.12 ? fb * 0.08 * (1 - t / 0.12) : 0);
+    const fl = 1 + (design.flare ?? 0.3) * 0.2 * (0.35 + 0.65 * smooth(0.25, 1, t)), wd = w * fl, bu = Math.min(1.1, sheer * 0.3);
+    const bow = smooth(0.8, 1, t), zr = -rk * bow * bow;            // upper hull leans forward at the stem
+    const half = [];                                                  // right side, keel -> deck: [x, y, z, colour]
+    for (let j = 0; j <= BIL; j++) { const a = (j / BIL) * Math.PI / 2; half.push([w * Math.pow(Math.sin(a), 0.85), -D * Math.pow(Math.cos(a), 1.1), z, anti]); }
+    half.push([w, 0, z, boot]);                                       // waterline (colour break)
+    half.push([w + (wd - w) * 0.14, bu, z + zr * 0.15, boot]);
+    half.push([w + (wd - w) * 0.14, bu, z + zr * 0.15, pc]);
+    for (const u of [0.4, 0.7, 1]) half.push([w + (wd - w) * (0.14 + 0.86 * Math.pow(u, 1.4)), bu + (sheer - bu) * u, z + zr * (0.15 + 0.85 * u), pc]);
+    const pts = [...half.slice().reverse().map((q) => [-q[0], q[1], q[2], q[3]]), ...half.slice(1)];
+    R = pts.length; stations.push({ z, w: wd, sheer, wl: w, bu });
+    for (let k = 0; k < R; k++) { pos.push(pts[k][0], pts[k][1], pts[k][2]); const c = pts[k][3]; col.push(c.r, c.g, c.b); uv.push(t * L / 10, (pts[k][1] + D) / 7); }
   }
   for (let i = 0; i < N; i++) for (let k = 0; k < R - 1; k++) { const a = i * R + k, b = a + 1, c = (i + 1) * R + k, d = c + 1; idx.push(a, c, b, b, c, d); }
   for (let k = 1; k < R - 1; k++) idx.push(k, 0, k + 1); // transom cap
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
-  // deck surface
+  // deck surface (follows the raked stem so there is no gap)
   const dp = [], di = [], du = [];
-  for (let i = 0; i <= N; i++) { const s = stations[i]; dp.push(-s.w, s.sheer, s.z, s.w, s.sheer, s.z); du.push(-s.w / 8, s.z / 8, s.w / 8, s.z / 8); }
+  for (let i = 0; i <= N; i++) { const s = stations[i], t = i / N, zr = -rk * smooth(0.8, 1, t) ** 2; dp.push(-s.w, s.sheer, s.z + zr, s.w, s.sheer, s.z + zr); du.push(-s.w / 8, s.z / 8, s.w / 8, s.z / 8); }
   for (let i = 0; i < N; i++) { const a = i * 2; di.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
   const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.Float32BufferAttribute(dp, 3)); dg.setAttribute('uv', new THREE.Float32BufferAttribute(du, 2)); dg.setIndex(di); dg.computeVertexNormals();
   return { hull: g, deck: dg, stations };
@@ -135,8 +153,8 @@ export function buildShip(def, opts = {}) {
   const hi = new THREE.Group(); hi.name = 'hi';
   const parts = { turrets: [], rotors: [], windows: m.glass, flag: null, propellers: [], lights: [m.lightR, m.lightG, m.lightW], upg: new THREE.Group(), muzzles: [], sub: !!d.sub, L, B, hU };
   hi.add(parts.upg);
-  parts.paint = paint; const glb = glbKind(def) ? buildGlbBody(def, opts, hi, m, parts) : false;
-  if (glb) { /* GLB art */ } else if (d.sub) buildSub(def, hi, m, parts); else buildSurface({ ...def, loadout: slotLoadout(def, opts.up) }, hi, m, parts, paint, hU, cu);
+  parts.paint = paint; const glb = (glbKind(def) && !globalThis.__noGlb) ? buildGlbBody(def, opts, hi, m, parts) : false;
+  if (glb) { /* GLB art */ } else if (d.sub) buildSub(def, hi, m, parts); else buildSurface({ ...def, loadout: slotLoadout(def, opts.up), _opts: opts }, hi, m, parts, paint, hU, cu);
   // flag at stern
   const fg = new THREE.PlaneGeometry(L * 0.03 + 1.1, (L * 0.03 + 1.1) * 0.66, 6, 3);
   const fm = new THREE.MeshBasicMaterial({ map: flagTexture(opts.flag || 'flag_default'), side: THREE.DoubleSide });
@@ -165,11 +183,16 @@ function buildMonster(def) {
   const hi = new THREE.Group(); hi.name = 'hi'; hi.add(wrap);
   const parts = { turrets: [], rotors: [], windows: null, flag: null, propellers: [], lights: [], upg: new THREE.Group(), muzzles: [], sub: false, L: def.len, B: def.beam, hU: 6, monster: { tilt, wrap, ph: Math.random() * 6.28 } };
   hi.add(parts.upg);
+  { // churned water + foam where the beast meets the sea (pulses in animateShip)
+    const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 20, 64, 64, 62); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.55, 'rgba(235,248,255,.75)'); gr.addColorStop(0.8, 'rgba(210,235,250,.25)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; const foam = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: tx, transparent: true, depthWrite: false, opacity: 0.8, fog: true }));
+    foam.scale.set(def.len * 0.7, 1, def.len * 0.7); foam.position.y = 0.35; foam.renderOrder = 2; hi.add(foam); parts.monster.foam = foam; }
   const lod = new THREE.LOD(); lod.addLevel(hi, 0); lod.addLevel(new THREE.Group(), Math.max(6000, def.len * 30));
   return { root: lod, hi, parts, def, mats: null, paint: '#000', mixer: null };
 }
 
 function buildSurface(def, hi, m, parts, paint, hU, cu) {
+  const opts2 = def._opts || {};
   const d = def.design, L = def.len, B = def.beam, fb = def.height * 0.28, D = def.height * 0.3;
   const hg = hullGeometry(L, B, fb, D, d, paint, 24);
   const hull = new THREE.Mesh(hg.hull, m.hull); hull.castShadow = hull.receiveShadow = true; hi.add(hull);
@@ -210,9 +233,9 @@ function buildSurface(def, hi, m, parts, paint, hU, cu) {
   const win = (w, h, l, y, z) => hi.add(mesh(new THREE.BoxGeometry(w * 1.02, h * 0.18, l * 1.02), m.glass, 0, y, z, false));
   for (const t of d.tower || []) {
     const tw = B * Math.min(0.8, t.w * 0.55), tl = L * t.l, th = hU * t.h, z = -t.x * L, sx = sideOf(t), y0 = dk;
-    if (t.pagoda) { let y = y0, w = tw, l = tl; const tiers = 5; for (let i = 0; i < tiers; i++) { const h = th / tiers; const b = mesh(new THREE.BoxGeometry(w, h, l), m.sup, sx, y + h / 2, z); hi.add(b); hi.add(mesh(new THREE.BoxGeometry(w * 1.05, 0.25 * cu, l * 1.05), m.dark, sx, y + h, z, false)); if (i >= 2) { const gw = mesh(new THREE.BoxGeometry(w * 1.02, h * 0.28, l * 1.02), m.glass, sx, y + h * 0.6, z, false); hi.add(gw); } y += h; w *= 0.8; l *= 0.82; } }
+    if (t.pagoda) { let y = y0, w = tw, l = tl; const tiers = 5; for (let i = 0; i < tiers; i++) { const h = th / tiers; const bgp = new THREE.BoxGeometry(w, h, l); { const ua = bgp.attributes.uv; for (let q = 0; q < ua.count; q++) ua.setXY(q, ua.getX(q) * Math.max(1, l / 6), ua.getY(q)); } const b = mesh(bgp, [m.win, m.win, m.sup, m.sup, m.win, m.win], sx, y + h / 2, z); hi.add(b); hi.add(mesh(new THREE.BoxGeometry(w * 1.05, 0.25 * cu, l * 1.05), m.dark, sx, y + h, z, false)); if (i >= 2) { const gw = mesh(new THREE.BoxGeometry(w * 1.02, h * 0.28, l * 1.02), m.glass, sx, y + h * 0.6, z, false); hi.add(gw); } y += h; w *= 0.8; l *= 0.82; } }
     else if (t.slope || t.stealth) { hi.add(mesh(wedge(tl, th, tw, t.stealth ? 0.5 : 0.28, t.stealth ? 0.4 : 0.06), m.sup, sx, y0, z)); hi.add(mesh(new THREE.BoxGeometry(tw * 0.8, th * 0.12, tl * 0.4), m.glass, sx, y0 + th * 0.78, z - tl * 0.1, false)); }
-    else { hi.add(mesh(new THREE.BoxGeometry(tw, th, tl), m.sup, sx, y0 + th / 2, z)); win(tw, th, tl * 0.5, y0 + th * 0.78, z - tl * 0.24); hi.add(mesh(new THREE.BoxGeometry(tw * 1.1, th * 0.07, tl * 1.1), m.dark, sx, y0 + th, z, false)); }
+    else { const bg = new THREE.BoxGeometry(tw, th, tl); for (const a of [bg.attributes.uv]) for (let i = 0; i < a.count; i++) a.setXY(i, a.getX(i) * Math.max(1, tl / 6), a.getY(i) * Math.max(1, th / 6)); hi.add(mesh(bg, [m.win, m.win, m.sup, m.sup, m.win, m.win], sx, y0 + th / 2, z)); hi.add(mesh(new THREE.BoxGeometry(tw * 1.1, th * 0.07, tl * 1.1), m.dark, sx, y0 + th, z, false)); }
     t._top = y0 + th; t._z = z; t._sx = sx;
   }
   const topTower = (d.tower || [])[0];
@@ -257,6 +280,14 @@ function buildSurface(def, hi, m, parts, paint, hU, cu) {
   nl(m.lightR, -B * 0.45, dk + hU * 0.5, -L * 0.2); nl(m.lightG, B * 0.45, dk + hU * 0.5, -L * 0.2);
   for (const lt of parts.lightTops || []) nl(m.lightW, lt[0], lt[1], lt[2]);
   parts.dk = dk;
+  if (L >= 40 && !carrier) { // portholes along both sides (share the night-lit glass material)
+    const zs = []; for (let z = -L * 0.34; z < L * 0.4; z += Math.max(2.2, L * 0.016)) zs.push(z); const ph = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.55 * cu, 0.38 * cu), m.glass, zs.length * 2); const mx = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(); let n = 0;
+    for (const z of zs) { const st = deckAt(hg.stations, z); const yy = Math.max(st.bu + 0.4, st.sheer * 0.62); const u = Math.min(1, Math.max(0, (yy - 0) / Math.max(0.1, st.sheer))); const x = st.wl + (st.w - st.wl) * (0.14 + 0.86 * Math.pow(u, 1.4)) + 0.04;
+      for (const sd of [-1, 1]) { e.set(0, sd * Math.PI / 2, 0); q.setFromEuler(e); mx.compose(new THREE.Vector3(sd * x, yy, z), q, new THREE.Vector3(1, 1, 1)); ph.setMatrixAt(n++, mx); } }
+    ph.count = n; ph.frustumCulled = false; hi.add(ph); }
+  if (!d.sub) { const ctx = { stations: hg.stations, deckAt, fixedDeck: carrier ? parts.deckY : undefined, skip: carrier ? () => false : null };
+    if (!(carrier && (def.design.deck === 'carrier'))) mountWeapons(def, opts2, hi, parts, L, B, 1, dk, ctx);
+    if (opts2.crew !== false && !Perf.on) addCrew(def, hi, parts, L, B, 1, dk, carrier ? () => parts.deckY : (z) => deckAt(hg.stations, z).sheer); }
   addDetail(def, hi, m, parts, { L, B, hU, cu, dk, stations: hg.stations, carrier, towers: d.tower || [], wedge, deckAt, mesh });
 }
 
@@ -298,7 +329,7 @@ export function setUpgrades(ship, up = {}) {
 const _wp = new THREE.Vector3();
 export function animateShip(ship, dt, t, opts = {}) {
   const { parts } = ship; if (ship.mixer && !Perf.on) ship.mixer.update(dt);
-  if (parts.monster) { const M = parts.monster, k = t * 0.9 + M.ph; M.tilt.rotation.z = Math.sin(k) * 0.05; M.tilt.rotation.y = Math.sin(k * 0.7) * 0.04; M.tilt.position.y = ship.def.height * (0.12 + 0.05 * Math.sin(k * 1.3)); const br = 1 + 0.018 * Math.sin(t * 2.2 + M.ph); M.wrap.scale.set(1, br, 1); return; }
+  if (parts.monster) { const M = parts.monster, k = t * 0.9 + M.ph; if (M.foam) { const f = 1 + 0.06 * Math.sin(k * 1.7); M.foam.scale.set(ship.def.len * 0.7 * f, 1, ship.def.len * 0.7 * f); M.foam.material.opacity = 0.65 + 0.2 * Math.sin(k * 2.1); M.foam.rotation.y = k * 0.05; } M.tilt.rotation.z = Math.sin(k) * 0.05; M.tilt.rotation.y = Math.sin(k * 0.7) * 0.04; M.tilt.position.y = ship.def.height * (0.12 + 0.05 * Math.sin(k * 1.3)); const br = 1 + 0.018 * Math.sin(t * 2.2 + M.ph); M.wrap.scale.set(1, br, 1); return; }
   if (parts.mixers || parts.crew) { // weapon mounts + sailors only animate when the camera is close
     const near = !opts.cam || ship.hi.getWorldPosition(_wp).distanceTo(opts.cam) < (parts.crew ? 420 : 420) + (parts.L || 0) * 1.2;
     if (parts.crew) parts.crew.group.visible = near;
@@ -309,7 +340,7 @@ export function animateShip(ship, dt, t, opts = {}) {
   if (parts.flag) { const f = parts.flag, a = f.geometry.attributes.position, b = f.userData.base; for (let i = 0; i < a.count; i++) { const x = b[i * 3]; a.array[i * 3 + 2] = Math.sin(x * 2.4 - t * 6) * 0.18 * (Math.abs(x) / (f.geometry.parameters.width / 2 + 0.01)) + b[i * 3 + 2]; } a.needsUpdate = true; f.rotation.y = (opts.windYaw || 0); }
 }
 export function setNight(ship, k) {
-  const m = ship.mats; if (!m) return; m.glass.emissiveIntensity = k * 1.6; m.lightR.color.setRGB(0.3 + 0.7 * k + 3 * k, 0, 0); m.lightG.color.setRGB(0, 0.3 + 0.7 * k + 3 * k, 0.3 * k); m.lightW.color.setScalar(0.3 + 0.7 * k + 3.5 * k);
+  const m = ship.mats; if (!m) return; m.glass.emissiveIntensity = k * 1.6; if (m.win) m.win.emissiveIntensity = k * 1.4; m.lightR.color.setRGB(0.3 + 0.7 * k + 3 * k, 0, 0); m.lightG.color.setRGB(0, 0.3 + 0.7 * k + 3 * k, 0.3 * k); m.lightW.color.setScalar(0.3 + 0.7 * k + 3.5 * k);
 }
 /** Rotate turrets toward a world aim point. ship heading h; turret yaw relative to hull. */
 export function aimTurrets(ship, aimX, aimZ, sx, sz, hdg, dt, range = 1500) {

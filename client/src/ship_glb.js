@@ -12,7 +12,7 @@ const BY_ID = { viper: 'Patrol_Gunboat', sentinel: 'Patrol_Gunboat', hornet: 'Pa
   aegis: 'Guided_Missile_Destroyer', titan: 'Missile_Cruiser', phantom: 'destroyer', sentry: 'Guided_Missile_Destroyer', dreadnought: 'battle', bastion: 'Dreadnought', atomic: 'battle', leviathan: 'Dreadnought', falcon: 'Amphibious_Assault_Ship', colossus: 'carrier', poseidon: 'carrier',
   corsair: 'Corvette', mercy: 'Hospital_Support_Ship', frostbreaker: 'Arctic_Icebreaker', valkyrie: 'Missile_Cruiser', landfall: 'Amphibious_Assault_Ship' };
 const HULLISH = /Hull$|^Deck$|Flight_Deck|Armoured_Deck|Stripe|Pressure/;   // nodes stretched along the length
-export const glbKind = (def) => { const k = BY_ID[def.id] || KIND[def.cat]; return k && Models.has(k) ? k : null; };
+export const glbKind = (def) => { if (def.design?.sub !== true && def.cat !== 'F') return null; const k = BY_ID[def.id] || KIND[def.cat]; return k && Models.has(k) ? k : null; };   // surface hulls are procedural (ships.js); only submarines use GLB hulls
 
 // weapon id -> mount model (by ship length) and where on deck it goes: [forward fraction of L, side fraction of half-beam]
 const MOUNT = {
@@ -30,29 +30,34 @@ const SLOTS = {
   aa: [[0.32, 0.4], [-0.16, 0.52], [0.32, -0.4], [-0.16, -0.52], [-0.44, 0.3], [-0.44, -0.3]],
 };
 
-function mountWeapons(def, opts, hi, parts, L, B, s, deckY) {
-  const used = { gun: 0, msl: 0, sub: 0, aa: 0 }; const ms = s * 0.55;
+export function mountWeapons(def, opts, hi, parts, L, B, s, deckY, proc) {
+  const used = { gun: 0, msl: 0, sub: 0, aa: 0 }; let ms = s * 0.55;
   for (const [w, n] of slotLoadout(def, opts.up)) {
     const fn = MOUNT[w], grp = GROUP[w]; if (!fn || !grp) continue;
     const key = fn(L); if (!Models.has(key)) continue;
     const count = Math.max(1, Math.min(3, Math.ceil(n / 2)));
     for (let i = 0; i < count && used[grp] < SLOTS[grp].length; i++) {
       const [fz, sd] = SLOTS[grp][used[grp]++]; const made = Models.make(key); if (!made) continue;
-      const wrap = new THREE.Group(); wrap.rotation.y = Math.PI / 2; wrap.scale.setScalar(ms); wrap.add(made.scene);
-      wrap.position.set(sd * B * 0.5 * 0.7, deckY, -fz * L); hi.add(wrap);
+      const wrap = new THREE.Group(); wrap.rotation.y = Math.PI / 2; wrap.add(made.scene);
+      let sc = ms, px = sd * B * 0.5 * 0.7, py = deckY;
+      if (proc) { // procedural hull: size each mount to the ship (fraction of length) and sit it on the local deck
+        const bb = new THREE.Box3().setFromObject(made.scene), ext = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z, 0.01), frac = { gun: key.startsWith('Dual') || key.includes('Rail') ? 0.075 : 0.04, msl: 0.055, sub: 0.045, aa: 0.03 }[grp];
+        sc = Math.max(1.6, Math.min(L * frac, 14)) / ext; const st = proc.deckAt(proc.stations, -fz * L); px = sd * st.w * 0.62; py = proc.fixedDeck ?? st.sheer; if (proc.skip && proc.skip(-fz * L)) continue;
+      }
+      wrap.scale.setScalar(sc); wrap.position.set(px, py, -fz * L); hi.add(wrap);
       const mx = new THREE.AnimationMixer(made.scene); for (const c of made.clips) { const a = mx.clipAction(c); a.play(); a.time = Math.random() * c.duration; }
       (parts.mixers = parts.mixers || []).push(mx);
-      const T = made.scene.getObjectByName('Traverse_Turret'); if (T && grp !== 'sub') parts.turrets.push({ pivot: T, gun: T, bp: new THREE.Group(), len: 2 * ms, base: wrap.position.clone(), main: false, n: 1, mount: true });
+      const T = made.scene.getObjectByName('Traverse_Turret'); if (T && grp !== 'sub') parts.turrets.push({ pivot: T, gun: T, bp: new THREE.Group(), len: 2 * (proc ? wrap.scale.x : ms), base: wrap.position.clone(), main: false, n: 1, mount: true });
     }
   }
 }
 
 /** Sailors: an officer on the bridge wing, gunner+loader pairs at the guns, deck crew along the rails. Cosmetic, client-only. */
-function addCrew(def, hi, parts, L, B, s, deckY) {
+export function addCrew(def, hi, parts, L, B, s, deckY, deckFn) {
   const cs = 0.8 * Math.max(1, Math.min(2.6, Math.sqrt(L / 60))) * 1.5, group = new THREE.Group(); group.name = 'crew'; const mixers = []; let seed = 1; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const put = (key, x, z, ry) => {
     if (!Models.has(key)) return; const made = Models.make(key); if (!made) return;
-    const o = new THREE.Group(); o.add(made.scene); o.scale.setScalar(cs); o.position.set(x, deckY, z); o.rotation.y = ry; group.add(o);
+    const o = new THREE.Group(); o.add(made.scene); o.scale.setScalar(cs); o.position.set(x, deckFn ? deckFn(z) : deckY, z); o.rotation.y = ry; group.add(o);
     const mx = new THREE.AnimationMixer(made.scene); for (const c of made.clips) { const a = mx.clipAction(c); a.play(); a.time = rnd() * c.duration; a.timeScale = 0.8 + rnd() * 0.5; } mixers.push(mx);
   };
   const half = B * 0.5 * 0.62;

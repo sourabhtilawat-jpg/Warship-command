@@ -184,7 +184,16 @@ export class World {
       const hk = HARBOUR[isl.id];
       if (hk && Models.has(hk)) { // swap the procedural boxes for the detailed harbour, sitting on a flattened, low island
         for (const c of [...g.children]) g.remove(c);                       // no island disc: the harbour is a free-standing quay complex on the water
-        const sc = (isl.r * 4.6) / 130, a0 = isl.seed * 0.9; const o = put(hk, g, 0, -3.2, 0, sc, sc, sc, a0); if (o) { const m = o.children[0]; m.rotation.x = -Math.PI / 2; m.traverse((c) => { if (c.name === 'ocean') c.visible = false; if (c.isMesh && c.material) { c.material.vertexColors = true; c.material.roughness = 0.85; c.material.metalness = 0.1; c.material.color.setScalar(0.62); c.material.needsUpdate = true; } }); }
+        const sc = (isl.r * 4.6) / 130, a0 = isl.seed * 0.9; const o = put(hk, g, 0, -3.2, 0, sc, sc, sc, a0); if (o) { const m = o.children[0]; m.rotation.x = -Math.PI / 2; m.traverse((c) => { if (c.name === 'ocean') c.visible = false; if (c.isMesh && c.material) { c.material.vertexColors = true; c.material.roughness = 0.85; c.material.metalness = 0.1; c.material.color.setScalar(0.62); c.material.needsUpdate = true; } });
+          // quay lamps: glowing bulbs on poles dropped onto upward-facing surfaces (lit at night via nightMats)
+          const hm = m.getObjectByName('harbour_merged'); if (hm) { const pa = hm.geometry.attributes.position, na = hm.geometry.attributes.normal, cand = []; for (let i = 0; i < pa.count; i += 3) if (na.getZ(i) > 0.92) cand.push(i);
+            let seed = isl.seed * 7 + 3; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647; const picks = [];
+            for (let tries = 0; tries < 900 && picks.length < 44 && cand.length; tries++) { const i = cand[(rnd() * cand.length) | 0], x = pa.getX(i), y = pa.getY(i), z = pa.getZ(i); if (picks.every((q) => Math.hypot(q[0] - x, q[1] - y) > 9)) picks.push([x, y, z]); }
+            if (picks.length) { const poleG = new THREE.CylinderGeometry(0.035, 0.05, 0.62, 5).rotateX(Math.PI / 2).translate(0, 0, 0.31), bulbG = new THREE.SphereGeometry(0.24, 8, 6).translate(0, 0, 0.7);
+              const poles = new THREE.InstancedMesh(poleG, new THREE.MeshStandardMaterial({ color: 0x2a2f33, roughness: 0.7, metalness: 0.5 }), picks.length), bulbs = new THREE.InstancedMesh(bulbG, this.harbLamp || (this.harbLamp = new THREE.MeshBasicMaterial({ color: 0x3a3320 })), picks.length), mt = new THREE.Matrix4();
+              picks.forEach((q, k) => { mt.setPosition(q[0], q[1], q[2]); poles.setMatrixAt(k, mt); bulbs.setMatrixAt(k, mt); }); poles.frustumCulled = bulbs.frustumCulled = false; m.add(poles, bulbs);
+              if (!this._harbLampReg) { this._harbLampReg = true; this.nightMats.push([this.harbLamp, 0x3a3320, 0xffd98a]); } } }
+        }
         continue;
       }
       const key = MT[isl.id] || (isl.kind === 'glacier' ? (isl.seed % 2 ? 'single' : 'twin') : null);
