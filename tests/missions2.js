@@ -26,4 +26,5 @@ for (const mid of ['mon1', 'mon2', 'mon3', 'mon4']) {
   ok(!missing.length, 'every startable mission has a waypoint' + (missing.length ? ' missing: ' + missing.join(',') : ''));
 }
 { const { room, c } = mk('bonus'); room.missions.start(c, 'pirates1'); const mm = room.missions.active.get(c.p.id); mm.progress = mm.total; room.tick(); ok(!room.missions.active.has(c.p.id), 'pirates1 finishes when kills reached (speed bonus path runs without error)'); }
+{ const { room, c } = mk('streak'); const g0 = []; c.p.gold = 0; for (let i = 0; i < 3; i++) { const e = room.spawnAI('pirate_skiff', 'pirate', 300 + i * 40, 2200 - 400, { patrolR: 100 }); room.applyDamage(e, c.ship, 1e9, 'kinetic', 9999, { x: e.s.x, y: 3, z: e.s.z }); room.tick(); } ok(c.streak === 3, 'kill streak counts 3 chained kills (streak=' + c.streak + ')'); }
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

@@ -274,6 +274,11 @@ export class Room {
       else if (target.bounty) { const b = target.bounty; const f = target.team === 'boss' ? share : (isKiller ? Math.max(share, 0.6) : share); gold = b.gold * f; tokens = b.tokens * f; xp = b.xp * f; if (target.team === 'boss') tokens = Math.round(tokens) + (Math.random() < 0.5 ? 2 : 0); }
       gold = Math.round(gold); tokens = Math.round(tokens); xp = Math.round(xp);
       if (gold || tokens || xp) this.hub.reward(c, { gold, tokens, xp, reason: 'kill:' + target.defId });
+      if (isKiller && !isPvp) { // kill-streak combo: chain kills within 30 s, bonus is paid by the server and capped
+        c.streak = (this.time - (c.streakT ?? -99) < 30) ? (c.streak || 0) + 1 : 1; c.streakT = this.time;
+        if (c.streak >= 2) { const k = Math.min(c.streak, 10), bg = Math.round(gold * 0.1 * k), bx = Math.round(xp * 0.1 * k); this.hub.reward(c, { gold: bg, tokens: 0, xp: bx, reason: 'streak' });
+          const nm = ['', '', 'DOUBLE KILL', 'TRIPLE KILL', 'QUAD KILL', 'RAMPAGE', 'UNSTOPPABLE', 'DOMINATING', 'GODLIKE', 'LEGENDARY', 'MYTHIC'][k]; this.hub.send(c, { t: 'toast', msg: `🔥 ${nm} x${c.streak}  +${bg} gold +${bx} XP` }); }
+      }
       if (isKiller || share >= 0.25) {
         const ach = track(a.pid, 'kills', 1); this.hub.notifyAch(c, ach);
         if (isPvp) { track(a.pid, 'pvpKills', 1); track(a.pid, 'wins', 1); this.hub.onPvpKill(a, target); }
