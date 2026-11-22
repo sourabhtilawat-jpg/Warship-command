@@ -10,6 +10,7 @@ import { Models } from './models.js';
 import { UI } from './ui.js';
 import { Voice } from './voice.js';
 import { Tutorial } from './tutorial.js';
+import { HudCfg } from './hudcfg.js';
 import { MISSIONS } from '../../shared/data.js';
 
 const settings = Object.assign({ preset: (JSON.parse(localStorage.getItem('wc_settings') || '{}').preset || (matchMedia('(pointer:coarse)').matches ? defaultPreset() : 'ultra')), autoQuality: true, showFps: false, fov: 65, shake: 1, sens: 1, invertY: false, voiceVol: 0.8 }, JSON.parse(localStorage.getItem('wc_settings') || '{}'));
@@ -56,8 +57,9 @@ function onAction(a) {
     case 'weapNext': return g.cycleWeapon(1); case 'weapPrev': return g.cycleWeapon(-1);
     case 'chat': return openChat(true); case 'chatClose': return openChat(false);
     case 'menu': if (g.map.open) return g.closeMap(); if (document.querySelector('.modal')) return; return ui.showPause();
-    case 'cam': g.camMode = g.camMode === 'chase' ? 'bridge' : 'chase'; return;
+    case 'cam': { const nx = { chase: 'high', high: 'bridge', bridge: 'chase' }; g.camMode = nx[g.camMode] || 'chase'; g.controls.s.yawRel = 0; g.threat?.say({ chase: '👁 CHASE VIEW — behind the ship', high: '👁 TACTICAL VIEW — high behind, see around you', bridge: '👁 BRIDGE VIEW — first person' }[g.camMode], 1.6); return; }
     case 'zoomIn': g.zoom = Math.max(0.35, g.zoom * 0.92); return; case 'zoomOut': g.zoom = Math.min(2.6, g.zoom * 1.08); return;
+    case 'hudPreset': { const c = HudCfg.cycle(controls); g.threat?.say('SCREEN: ' + c.preset.toUpperCase(), 1.6); return; }
     case 'hudToggle': g.hudHidden = !g.hudHidden; g.hudEl.style.display = g.hudHidden ? 'none' : ''; return;
     case 'fps': settings.showFps = !settings.showFps; saveSettings(); return;
     case 'pttDown': return voiceKey(true); case 'pttUp': return voiceKey(false);
@@ -101,7 +103,7 @@ async function main() {
   ld(35, 'Building the ocean…');
   Models.enabled = settings.glb !== false; ld(35, 'Loading ship models…'); await Models.load(); window.__Models = Models;
   game = new Game(document.getElementById('gl'), document.getElementById('app'), controls, settings);
-  controls.buildTouch(); controls.showTouch(false); // after Game: it rebuilds #app's contents
+  HudCfg.boot(controls); controls.buildTouch(); controls.showTouch(false); // after Game: it rebuilds #app's contents
   ui = new UI({ game, controls, settings, saveSettings, onLoggedIn: () => { connect(); }, onLogout: () => { disconnect(); setToken(''); Voice.stop(); ui.showAuth(); }, deploy, leave, voiceFlags: (m) => { Voice.hasAlliance = !!m.alliance; } });
   bindHud(); Voice.vol = settings.voiceVol ?? 0.8;
   Voice.posOf = (pid) => { for (const E of game.ents.values()) if (E.pid === pid && E.x !== undefined) return { x: E.x, z: E.z }; return null; };

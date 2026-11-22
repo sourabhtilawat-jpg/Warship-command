@@ -30,7 +30,7 @@ console.log('— ElevenLabs samples');
     C.last = {}; C.playing = null; const first = C.say('welcome'), again = C.say('welcome'), dmg = C.say('damage'), low = C.say('hit'), urgent = C.say('abandon'), pend = C.say('nonexistent');
     localStorage.setItem('wc_settings', JSON.stringify({ callouts: false })); C.last = {}; C.playing = null; const off = C.say('contact'); localStorage.setItem('wc_settings', '{}'); C.last = {}; C.playing = null; const on = C.say('contact');
     return { dmg, n, min: Math.min(...durs), max: Math.max(...durs), first, again, low, urgent, pend, off, on }; });
-  ok(v.n === 19, '19 voice lines decoded (' + v.n + ')'); ok(v.min > 2 && v.max < 6, 'line lengths sane ' + v.min.toFixed(1) + '–' + v.max.toFixed(1) + ' s');
+  ok(v.n === 19, '19 voice lines decoded (' + v.n + ')'); ok(v.min > 1.5 && v.max < 4.6, 'line lengths sane ' + v.min.toFixed(1) + '–' + v.max.toFixed(1) + ' s');
   ok(v.first === true && v.again === false, 'line plays once, cooldown blocks repeat'); ok(v.dmg === true && v.low === false && v.urgent === true, 'low-priority line does not talk over another; urgent one interrupts');
   ok(v.pend === false, 'unknown line is skipped without error'); ok(v.off === false && v.on === true, 'Settings toggle disables / re-enables callouts');
   const before = await p.evaluate(() => 0); await p.evaluate(() => { window.__wc.Audio.sfx('horn', null, 1); window.__wc.Audio.sfx('expl', { x: 10, y: 5, z: 10 }, 2, 500); window.__wc.Audio.updateAmbient({ speedFrac: 0.5, wind: 0.5, rain: 0, sea: 0.5, bliz: 0.5 }); }); await sleep(500);

@@ -275,3 +275,17 @@ body.touch.has-mission #h-status{top:calc(var(--safe-t,0px) + 190px)!important}
 #h-lockbox b{position:absolute;left:-90px;width:180px;text-align:center;font:800 12px Rajdhani,system-ui,sans-serif;color:#ffd0c8;text-shadow:0 0 3px #000,0 0 3px #000;white-space:nowrap}
 #h-lockbox u{position:absolute;left:-40px;width:80px;height:5px;background:rgba(0,0,0,.6);border:1px solid #000}#h-lockbox u s{display:block;height:100%;background:#ff4d4d}
 @keyframes lkp{50%{opacity:.55}}
+/* incoming-damage direction wedge (screen edge) */
+.dmgw{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none}
+.dmgw::before{content:"";position:absolute;left:-17vmin;top:-5vmin;width:34vmin;height:10vmin;background:radial-gradient(ellipse at 50% 0%,rgba(255,40,30,.95) 0%,rgba(255,40,30,.55) 40%,rgba(255,40,30,0) 72%);filter:drop-shadow(0 0 8px #f22)}
+.dmgw::after{content:"";position:absolute;left:-2.4vmin;top:-1vmin;border:2.4vmin solid transparent;border-top:0;border-bottom:3.6vmin solid #fff;filter:drop-shadow(0 0 4px #f00)}
+#h-crit{position:fixed;inset:0;pointer-events:none;z-index:57;opacity:0;box-shadow:inset 0 0 18vmin 4vmin rgba(255,0,0,.55)}
+#h-crit.on{animation:crit 1s ease-in-out infinite}
+@keyframes crit{0%,100%{opacity:.15}50%{opacity:.9}}
+#h-crittxt{position:fixed;left:50%;top:30%;transform:translateX(-50%);z-index:58;pointer-events:none;font:900 clamp(18px,4vw,34px) Rajdhani,system-ui,sans-serif;color:#ff4a3a;text-shadow:0 0 8px #000;letter-spacing:.12em;opacity:0}
+#h-crittxt.on{opacity:1;animation:crit 1s ease-in-out infinite}
+/* HUD manager: hide panels the player switched off */
+.hpo-top #h-top,.hpo-status #h-status,.hpo-weap #h-weap,.hpo-radar #h-radar,.hpo-mini #h-mini,.hpo-mission #h-mission,.hpo-feed #h-feed,.hpo-chat #h-chat,.hpo-walkie #h-walkie{display:none!important}
+/* Simple preset: weapon list collapses to the selected weapon only */
+body.hud-simple #h-weap .wp:not(.on){display:none}
+body.hud-simple #h-weap{min-width:0}

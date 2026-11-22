@@ -10,11 +10,11 @@ export const DEFAULT_LAYOUT = {
   menu: { x: 1, y: 2, s: 0.7 }, map: { x: 10, y: 2, s: 0.7 }, cam: { x: 19, y: 2, s: 0.7 }, ptt: { x: 28, y: 2, s: 0.75 }, horn: { x: 27, y: 86, s: 0.7 },
   w1: { x: 36, y: 86, s: 0.7 }, w2: { x: 43, y: 86, s: 0.7 }, w3: { x: 50, y: 86, s: 0.7 }, w4: { x: 57, y: 86, s: 0.7 },
   // optional extra buttons — off until added from the editor's "+ Add" list
-  chat: { x: 37, y: 2, s: 0.7, off: true }, prev: { x: 91, y: 18, s: 0.7, off: true }, zoomIn: { x: 46, y: 2, s: 0.7, off: true }, zoomOut: { x: 55, y: 2, s: 0.7, off: true }, hud: { x: 64, y: 2, s: 0.7, off: true }, fps: { x: 73, y: 2, s: 0.7, off: true },
+  chat: { x: 37, y: 2, s: 0.7, off: true }, prev: { x: 91, y: 18, s: 0.7, off: true }, zoomIn: { x: 46, y: 2, s: 0.7, off: true }, zoomOut: { x: 55, y: 2, s: 0.7, off: true }, hud: { x: 64, y: 2, s: 0.7, off: true }, fps: { x: 73, y: 2, s: 0.7, off: true }, hudp: { x: 82, y: 2, s: 0.7, off: true },
 };
-const EXTRA_ACT = { chat: 'chat', prev: 'weapPrev', zoomIn: 'zoomIn', zoomOut: 'zoomOut', hud: 'hudToggle', fps: 'fps' };
-const LABEL = { cruise: '⏩', fire: '🔥', fire2: '🔥', boost: '⚡', brake: '■', lock: '◎', weap: '⇄', sonar: '((•))', scope: '🔭', dive: '▼', rise: '▲', ptt: '🎤', horn: '📯', menu: '☰', map: '🗺', cam: '👁', w1: '1', w2: '2', w3: '3', w4: '4', chat: '💬', prev: '⇇', zoomIn: '＋', zoomOut: '－', hud: '🖥', fps: 'FPS' };
-const NAMES = { cruise: 'Auto speed (cruise)', joy: 'Joystick', fire: 'Fire', fire2: 'Fire (left)', scope: 'Scope / zoom', boost: 'Boost', brake: 'Brake / drift', lock: 'Lock target', weap: 'Next weapon', sonar: 'Sonar', dive: 'Dive', rise: 'Surface', menu: 'Menu', map: 'Map', cam: 'Camera', ptt: 'Voice', horn: 'Ship horn', w1: 'Weapon 1', w2: 'Weapon 2', w3: 'Weapon 3', w4: 'Weapon 4', chat: 'Chat', prev: 'Previous weapon', zoomIn: 'Zoom in', zoomOut: 'Zoom out', hud: 'Hide / show HUD', fps: 'FPS counter' };
+const EXTRA_ACT = { chat: 'chat', prev: 'weapPrev', zoomIn: 'zoomIn', zoomOut: 'zoomOut', hud: 'hudToggle', fps: 'fps', hudp: 'hudPreset' };
+const LABEL = { cruise: '⏩', fire: '🔥', fire2: '🔥', boost: '⚡', brake: '■', lock: '◎', weap: '⇄', sonar: '((•))', scope: '🔭', dive: '▼', rise: '▲', ptt: '🎤', horn: '📯', menu: '☰', map: '🗺', cam: '👁', w1: '1', w2: '2', w3: '3', w4: '4', chat: '💬', prev: '⇇', zoomIn: '＋', zoomOut: '－', hud: '🖥', fps: 'FPS', hudp: '🎛' };
+const NAMES = { cruise: 'Auto speed (cruise)', joy: 'Joystick', fire: 'Fire', fire2: 'Fire (left)', scope: 'Scope / zoom', boost: 'Boost', brake: 'Brake / drift', lock: 'Lock target', weap: 'Next weapon', sonar: 'Sonar', dive: 'Dive', rise: 'Surface', menu: 'Menu', map: 'Map', cam: 'Camera', ptt: 'Voice', horn: 'Ship horn', w1: 'Weapon 1', w2: 'Weapon 2', w3: 'Weapon 3', w4: 'Weapon 4', chat: 'Chat', prev: 'Previous weapon', zoomIn: 'Zoom in', zoomOut: 'Zoom out', hud: 'Hide / show HUD', fps: 'FPS counter', hudp: 'HUD preset (Simple/Standard/Full)' };
 export const BUTTON_NAMES = NAMES;
 export const touchCapable = () => { const m = localStorage.getItem('wc_touchmode') || 'auto'; return m === 'on' || (m !== 'off' && (matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints > 0 || 'ontouchstart' in window)); };
 
@@ -40,7 +40,7 @@ export class Controls {
       if (e.code === 'Enter') e.preventDefault();
       if (e.repeat) return;
       this.keys.add(e.code);
-      const m = { KeyU: 'cruise', KeyM: 'map', KeyT: 'lock', KeyR: 'sonar', KeyG: 'horn', KeyQ: 'weapPrev', KeyE: 'weapNext', Enter: 'chat', Escape: 'menu', KeyC: 'cam', KeyH: 'hudToggle', KeyF: 'fps', KeyV: 'pttDown', KeyL: 'lockNearest', KeyY: 'scope', Tab: 'scores' }[e.code];
+      const m = { KeyU: 'cruise', KeyM: 'map', KeyT: 'lock', KeyR: 'sonar', KeyG: 'horn', KeyQ: 'weapPrev', KeyE: 'weapNext', Enter: 'chat', Escape: 'menu', KeyC: 'cam', KeyH: 'hudToggle', KeyF: 'fps', KeyB: 'hudPreset', KeyV: 'pttDown', KeyL: 'lockNearest', KeyY: 'scope', Tab: 'scores' }[e.code];
       if (m) { e.preventDefault(); act(m); }
       if (/^Digit[1-9]$/.test(e.code)) act('weap:' + (+e.code.slice(5) - 1));
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
@@ -171,7 +171,7 @@ export class Controls {
     if (gpEnabled) this.pollGamepad(dt);
     // camera drifts back behind the ship when untouched (touch/gamepad only)
     if (s.cruise) s.thr = 1;   // auto speed: the ship keeps full ahead without any input
-    if ((this.touchOn || this.gpActive) && s.lookT > 3 && !this.locked) { s.yawRel *= 1 - Math.min(1, dt * 1.2); s.pitch += (0.2 - s.pitch) * Math.min(1, dt); }
+    if ((this.touchOn || this.gpActive) && s.lookT > 1.6 && !this.locked) { s.yawRel *= 1 - Math.min(1, dt * 2.4); s.pitch += (0.2 - s.pitch) * Math.min(1, dt); }
     s.yawRel = Math.atan2(Math.sin(s.yawRel), Math.cos(s.yawRel));
   }
   pollGamepad(dt) {

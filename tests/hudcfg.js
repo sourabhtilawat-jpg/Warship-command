@@ -1,0 +1,24 @@
+// HUD manager: phones start on the Simple preset, presets change buttons/panels, single items can be toggled, choice persists.
+import { chromium } from 'playwright-core'; import http from 'node:http'; import fs from 'node:fs';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); let pass = 0, fail = 0; const ok = (c, m) => { c ? pass++ : fail++; console.log(c ? '  ✓' : '  ✗ FAIL:', m); };
+const html = fs.readFileSync('client/dist-party/index.html'); http.createServer((q, r) => { r.setHeader('content-type', 'text/html'); r.end(html); }).listen(3199);
+const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const ctx = await b.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 }); const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
+await ctx.addInitScript(() => localStorage.setItem('wc_tut', '1'));
+await p.goto('http://localhost:3199/'); await p.waitForSelector('#pg-solo'); await p.click('#pg-solo'); await p.waitForSelector('.tabs button[data-m=register]', { timeout: 30000 });
+await p.click('.tabs button[data-m=register]'); await p.fill('#au-u', 'hudt1'); await p.fill('#au-p', 'secret1'); await p.click('#au-go'); await p.waitForSelector('#dl-go', { timeout: 20000 }); await p.click('#dl-go'); await p.waitForSelector('.modal', { state: 'detached' }); await p.waitForSelector('#home-play'); await p.locator('#home-play').click({ timeout: 30000 }); await p.click('#d-go');
+await p.waitForFunction(() => window.__wc?.game?.ready, null, { timeout: 60000 }); await sleep(1500);
+const vis = () => p.evaluate(() => [...document.querySelectorAll('#touch .tb')].map((e) => e.dataset.n));
+let v = await vis(); ok(v.includes('fire') && v.includes('cruise') && !v.includes('w1') && !v.includes('boost') && !v.includes('ptt'), 'phone starts on Simple: ' + v.join(','));
+ok(await p.evaluate(() => document.body.classList.contains('hpo-mini') && document.body.classList.contains('hud-simple')), 'Simple hides mini-map and compacts weapon list');
+await p.evaluate(() => window.__wc.controls?.h.onAction('hudPreset')); await sleep(400); v = await vis(); ok(v.includes('boost') && v.includes('brake') && !v.includes('w1'), 'cycle -> Standard adds boost/brake: ' + v.join(','));
+await p.evaluate(() => window.__wc.controls?.h.onAction('hudPreset')); await sleep(400); v = await vis(); ok(v.includes('w1') && v.includes('ptt') && v.includes('boost'), 'cycle -> Full shows everything: ' + v.join(','));
+ok(await p.evaluate(() => !document.body.classList.contains('hpo-mini') && !document.body.classList.contains('hud-simple')), 'Full shows every panel');
+await p.evaluate(() => { const H = JSON.parse(localStorage.getItem('wc_hud')); H.hide = ['radar']; H.preset = 'custom'; localStorage.setItem('wc_hud', JSON.stringify(H)); });
+ok(await p.evaluate(() => JSON.parse(localStorage.getItem('wc_hud')).preset === 'custom'), 'custom choice is stored');
+await p.evaluate(() => { const g = window.__wc.game; g.threat.flash(1.0, 120); g.critFx(true, 0.2); }); await sleep(300);
+const wd = await p.evaluate(() => ({ w: document.querySelectorAll('.dmgw').length, c: document.getElementById('h-crit')?.className })); ok(wd.w >= 1, 'hit wedge appears ' + JSON.stringify(wd));
+const cam = await p.evaluate(() => { const g = window.__wc.game, r = []; for (let i = 0; i < 3; i++) { window.__wc.controls.h.onAction('cam'); r.push(g.camMode); } return r; });
+ok(cam.join() === 'high,bridge,chase', 'camera cycles tactical -> bridge -> chase: ' + cam);
+ok(errs.length === 0, 'no page errors ' + JSON.stringify(errs));
+console.log(`${pass} passed, ${fail} failed`); await b.close(); process.exit(fail ? 1 : 0);

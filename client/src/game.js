@@ -330,10 +330,10 @@ export class Game {
       const h = (me.mesh.parts.dk || def.height * 0.4) + def.height * 0.55; cam.position.set(S.x + Math.sin(S.hdg) * L * 0.08, sy + h, S.z - Math.cos(S.hdg) * L * 0.08); const cp = Math.cos(ctl.pitch - 0.2), sp = Math.sin(ctl.pitch - 0.2);
       cam.lookAt(cam.position.x + fx * cp * 100, cam.position.y - sp * 100, cam.position.z + fz * cp * 100);
     } else {
-      const cp = Math.cos(ctl.pitch), sp = Math.sin(ctl.pitch); const hh = def.height * 0.5;
-      let cx = S.x - fx * base * cp, cz = S.z - fz * base * cp, cy = sy + hh + base * sp; if (!(def.sub && S.depth > 3)) cy = Math.max(cy, 1.8 + this.world.waveH(cx, cz, this.t) * 0.5); else if (S.depth > 8) cy = Math.min(cy, -Math.min(S.depth * 0.45, 45)); // big hulls pushed the chase camera above the surface while the boat was deep
+      const hi = this.camMode === 'high', pit = hi ? Math.max(ctl.pitch, 0.85) : ctl.pitch, cp = Math.cos(pit), sp = Math.sin(pit); const hh = def.height * 0.5;
+      const bs = hi ? base * 1.45 : base; let cx = S.x - fx * bs * cp, cz = S.z - fz * bs * cp, cy = sy + hh + bs * sp; if (!(def.sub && S.depth > 3)) cy = Math.max(cy, 1.8 + this.world.waveH(cx, cz, this.t) * 0.5); else if (S.depth > 8) cy = Math.min(cy, -Math.min(S.depth * 0.45, 45)); // big hulls pushed the chase camera above the surface while the boat was deep
       this.camPos = this.camPos || new THREE.Vector3(cx, cy, cz); this.camPos.set(cx, cy, cz); cam.position.copy(this.camPos);
-      cam.lookAt(S.x + fx * base * 0.55, sy + hh + base * 0.05 - (ctl.pitch - 0.2) * base * 0.15, S.z + fz * base * 0.55);
+      cam.lookAt(S.x + fx * base * (hi ? 0.35 : 0.55), sy + hh + base * 0.05 - (pit - 0.2) * base * 0.15, S.z + fz * base * (hi ? 0.35 : 0.55));
     }
     cam.userData.focus.set(S.x, 0, S.z);
   }
@@ -476,13 +476,18 @@ export class Game {
     for (let i = 0; i < 3; i++) { lx = x + Math.sin(h) * v * t; lz = z - Math.cos(h) * v * t; t = Math.hypot(lx - S.x, lz - S.z) / sp; }
     return [lx, lz, E.id];
   }
+  critFx(low, f) { // red pulsing screen edge + warning text when the hull is nearly gone, so the player knows to run / repair before sinking
+    if (!this._crit) { this._crit = document.createElement('div'); this._crit.id = 'h-crit'; this._critT = document.createElement('div'); this._critT.id = 'h-crittxt'; document.body.append(this._crit, this._critT); }
+    this._crit.classList.toggle('on', !!low); this._critT.classList.toggle('on', !!low); if (low) this._critT.textContent = `⚠ HULL ${Math.round(f * 100)}% — TURN AWAY · REPAIR`;
+  }
   onHitMe(ev, me) { // who hit me, and from where
     this.combatT = this.t;
     const A = ev.a && this.ents.get(ev.a), lf = ev.a && this.lastFire.get(ev.a); const pos = A?.last ? { x: A.last.x, z: A.last.z } : lf && this.t - lf.t < 12 ? lf : null;
-    if (!pos || !me.S) { this.threat.say('HIT BY UNSEEN ENEMY — check radar / sonar'); return; }
+    { const px = pos ? pos.x : ev.x, pz = pos ? pos.z : ev.z; if (me.S && Number.isFinite(px)) this.threat.flash(Math.atan2(px - me.S.x, -(pz - me.S.z)), ev.d); } // red edge wedge: toward the attacker, or toward the struck side of the hull when the shooter is unseen
+    if (!pos || !me.S) { const rl = ((Math.atan2(ev.x - me.S.x, -(ev.z - me.S.z)) - me.S.hdg) * 180 / Math.PI % 360 + 540) % 360 - 180; this.threat.say(`HIT ON ${Math.abs(rl) < 45 ? 'BOW' : Math.abs(rl) > 135 ? 'STERN' : rl < 0 ? 'PORT' : 'STARBOARD'} — shooter unseen, check radar / sonar`, 4); return; }
     const d = Math.hypot(pos.x - me.S.x, pos.z - me.S.z), b = bearingOf(pos.x - me.S.x, pos.z - me.S.z), nm = A?.n || 'enemy';
     { const rel = ((b - me.S.hdg * 180 / Math.PI) % 360 + 540) % 360 - 180; Callouts.say(Math.abs(rel) < 45 ? 'atk_front' : Math.abs(rel) > 135 ? 'atk_aft' : rel < 0 ? 'atk_port' : 'atk_starboard'); }
-    this.threat.pulse('a' + ev.a, pos.x, pos.z, nm.toUpperCase().slice(0, 12), 5); this.threat.say(`HIT FROM ${String(b).padStart(3, '0')}° ${compass(b)} · ${nm} · ${d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1) + ' km'}`);
+    this.threat.pulse('a' + ev.a, pos.x, pos.z, nm.toUpperCase().slice(0, 12), 9); this.threat.say(`HIT FROM ${String(b).padStart(3, '0')}° ${compass(b)} · ${nm} · ${d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1) + ' km'}`);
   }
   updateHud(dt, info) {
     const me = this.me; if (!me.you || this.hudHidden) return; const S = this.hudState(); this.hudT -= dt; this.radarT -= dt; this.miniT -= dt;
@@ -490,7 +495,7 @@ export class Game {
       if (this.oor && this.t - (this._oorT || -9) > 4) { this._oorT = this.t; this.threat.say(`OUT OF RANGE · ${Math.round(this.oor.dist)} m (${this.oor.name} max ${this.oor.max} m)`, 2.2); } else if (this.weak && this.t - (this._weakT || -99) > 12) { this._weakT = this.t; this.threat.say(this.weak, 4.5); } const hl = this.hud.root.querySelector('#h-dmg'); hl.style.boxShadow = `inset 0 0 ${120 + this.dmgFlash * 80}px rgba(255,0,0,${(this.dmgFlash * 0.55 + (me.alive && me.you.hp / me.you.mhp < 0.25 ? 0.25 + 0.15 * Math.sin(this.t * 6) : 0)).toFixed(2)})`;
       const cr = this.hud.q('#h-cross'); cr.style.transform = this.hitMark > 0 ? 'scale(1.35)' : ''; this.hitMark = Math.max(0, (this.hitMark || 0) - 0.1);
       const dth = this.hud.q('#h-death'); dth.classList.toggle('hidden', me.alive); if (!me.alive) { const rb = this.hud.q('#h-respawn'); rb.disabled = me.rsp > 0; rb.textContent = me.rsp > 0 ? `RESPAWN IN ${me.rsp}` : 'RESPAWN'; this.onEvent({ k: 'dead' }); }
-      const al = this.hud.q('#h-alert'); const low = me.alive && me.you.hp / me.you.mhp < 0.25; const ic = me.you.ic || 0; al.classList.toggle('hidden', !low && !me.you.fire && ic < 0.25); al.textContent = me.you.fire ? '🔥 FIRE ON BOARD' : low ? 'HULL CRITICAL' : `❄ HULL ICING ${Math.round(ic * 100)}% — seek harbour`; if (low && this.t > this.lowHpBeep) { this.lowHpBeep = this.t + 1.6; Audio.sfx('alarm'); }
+      const al = this.hud.q('#h-alert'); const low = me.alive && me.you.hp / me.you.mhp < 0.25; this.critFx(low, me.you.hp / me.you.mhp); const ic = me.you.ic || 0; al.classList.toggle('hidden', !low && !me.you.fire && ic < 0.25); al.textContent = me.you.fire ? '🔥 FIRE ON BOARD' : low ? 'HULL CRITICAL' : `❄ HULL ICING ${Math.round(ic * 100)}% — seek harbour`; if (low && this.t > this.lowHpBeep) { this.lowHpBeep = this.t + 1.6; Audio.sfx('alarm'); }
       const v = Voice.stats(); const led = this.hud.q('#v-led'); if (led) { led.className = 'led' + (Voice.ptt ? ' r' : Voice.enabled ? ' g' : ''); this.hud.q('#v-state').textContent = Voice.enabled ? (Voice.micOk ? 'VOICE ON' : 'LISTEN ONLY') : 'VOICE OFF'; this.hud.q('#v-peers').textContent = `${v.connected}/${v.peers}`; this.hud.q('#v-ch').textContent = Voice.chName(); this.hud.q('#v-talk').textContent = [...Voice.talking.values()].map((x) => '🔊 ' + x.name).join(' · ') || (Voice.ptt ? '🎤 TRANSMITTING' : '—'); this.hud.q('#ptt').classList.toggle('on', Voice.ptt); }
     }
     if (this.radarT <= 0) { this.radarT = 1 / 20; this.hud.drawRadar(S, this.t); }
