@@ -27,7 +27,7 @@ const segClear = (a, b, margin) => { const d = Math.hypot(b[0] - a[0], b[1] - a[
 
 console.log('— Arctic mission data & routes');
 for (const id of ['arc_rescue', 'arc_escort', 'arc_icebreak', 'arc_salvage', 'arc_fog']) ok(!!MISSION_BY_ID[id], 'mission ' + id + ' defined');
-ok(MISSIONS.length === 27 && new Set(MISSIONS.map((m) => m.id)).size === 27, '27 unique missions');
+ok(MISSIONS.length === 31 && new Set(MISSIONS.map((m) => m.id)).size === 31, '31 unique missions');
 ok(ARCTIC_ESCORT_ROUTE.every((p, i, a) => i === 0 || segClear(a[i - 1], p, 70)), 'escort route keeps >=70 m clear of every berg/island');
 ok(segClear(ARCTIC_SPAWN.escort, ARCTIC_ESCORT_ROUTE[0], 70), 'escort spawn leg is clear');
 ok(WAYPOINTS.arctic_rescue.every((p) => clearOf(p[0], p[1], 110)), 'lifeboat spots are in open water');

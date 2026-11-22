@@ -59,7 +59,13 @@ export class Game {
   }
   flashAt(x, y, z, i) { if (this.preset.q < 2) return; const L = this.boomLight; if (i > L.intensity) { L.position.set(x, y, z); L.intensity = i; } }
   resize() { const w = innerWidth, h = innerHeight; this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.fx?.setScale(h * this.renderer.getPixelRatio()); this.post?.setSize(); }
-  setPixelScale(s) { this.prScale = clamp(s, 0.7, 1); this.renderer.setPixelRatio(this.basePR * this.prScale); this.fx.setScale(innerHeight * this.basePR * this.prScale); this.post?.setSize(); }
+  degrade() { // permanent for this session; auto-quality only ever sheds, never re-adds (avoids flicker)
+    this.degLevel = (this.degLevel || 0) + 1; const say = (m) => this.onEvent({ k: 'toast', msg: m });
+    if (this.degLevel === 1 && this.post) { this.post = null; say('⚙ Auto-quality: post effects off to keep the game smooth'); }
+    else if (this.degLevel <= 2 && this.renderer.shadowMap.enabled) { this.renderer.shadowMap.enabled = false; this.scene.traverse((o) => { if (o.isLight) o.castShadow = false; if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.needsUpdate = true; }); }); say('⚙ Auto-quality: shadows off to keep the game smooth'); }
+    else { this.preset = { ...this.preset, fx: this.preset.fx * 0.5 }; this.perfBusy = true; say('⚙ Auto-quality: particle effects halved'); }
+  }
+  setPixelScale(s) { this.prScale = clamp(s, 0.6, 1); this.renderer.setPixelRatio(this.basePR * this.prScale); this.fx.setScale(innerHeight * this.basePR * this.prScale); this.post?.setSize(); }
   defOf(id) { return DEF_BY_ID[id]; }
 
   // ===================================================================== modes
@@ -212,7 +218,10 @@ export class Game {
   adapt(avg) { // dynamic resolution to hold ~45+ fps
     if (this.settings.autoQuality === false) return;
     if (avg > 1 / 38) { this.slowT++; this.fastT = 0; } else if (avg < 1 / 56) { this.fastT++; this.slowT = 0; } else this.slowT = this.fastT = 0;
-    if (this.slowT >= 3 && this.prScale > 0.75) { this.setPixelScale(this.prScale - 0.1); this.slowT = 0; } else if (this.fastT >= 8 && this.prScale < 1) { this.setPixelScale(this.prScale + 0.05); this.fastT = 0; }
+    if (this.slowT >= 3 && this.prScale <= 0.75 && !this.perfBusy) { // resolution floor reached and still slow: shed the most expensive effects, one per 4 slow seconds
+      this.degT = (this.degT || 0) + 1; if (this.degT >= 4) { this.degT = 0; this.degrade(); }
+    }
+    if (this.slowT >= 3 && this.prScale > 0.6) { this.setPixelScale(this.prScale - 0.1); this.slowT = 0; } else if (this.fastT >= 8 && this.prScale < 1 && !this.degLevel) { this.setPixelScale(this.prScale + 0.05); this.fastT = 0; }
   }
   idleFrame(dt) { // main menu / shipyard backdrop: calm sea, orbiting camera around the showcase ship
     const w = this.weather, y = this.yard, cam = this.camera; w.tod = (w.tod + dt / 900) % 1; this.world.wp = waveParams(w.windDir, 0.25);
