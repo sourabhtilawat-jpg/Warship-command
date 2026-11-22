@@ -1,6 +1,7 @@
 // Fully procedural WebAudio sound design (no asset downloads): engines, ocean, wind, rain, weapons, explosions,
 // sonar, radar, alarms, radio squelch and generative background music. Positional via HRTF panners.
 import { SAMPLE_URLS, SAMPLE_MAP } from './samples.js';
+import SAIL from './music/sail.mp3?inline'; import BATTLE from './music/battle.mp3?inline';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const Audio = {
   ctx: null, vol: { master: 0.8, sfx: 0.9, music: 0.45 }, noise: {}, buf: {}, amb: null, started: false,
@@ -15,7 +16,7 @@ export const Audio = {
     document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); }); this.wakeTimer = setInterval(wake, 1500);
     this.master = c.createGain(); this.master.connect(c.destination);
     this.sfxG = c.createGain(); this.sfxG.connect(this.master);
-    this.musG = c.createGain(); this.musG.connect(this.master);
+    this.musG = c.createGain(); this.musG.connect(this.master); this.genG = c.createGain(); this.genG.connect(this.musG);   // genG = generative ambient music (ducked under the film themes)
     this.voiceG = c.createGain(); this.voiceG.connect(this.master);
     const comp = c.createDynamicsCompressor(); comp.connect(this.sfxG); this.bus = comp;
     for (const type of ['white', 'brown', 'pink']) {
@@ -129,6 +130,48 @@ export const Audio = {
     for (const m of [1, 1.26, 2.01]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f * m; o.detune.value = (Math.random() - 0.5) * 8; const og = c.createGain(); og.gain.value = m > 2 ? 0.1 : 0.4; o.connect(og); og.connect(fl); o.start(t); o.stop(t + 2); }
     fl.connect(e); e.connect(g); this.burst('white', 'bandpass', 900, 700, 0.3, 0.12, pos, 1);
   },
+  // ---- film themes: SAIL plays once when the ship leaves port, BATTLE loops while fighting (generative music ducks underneath)
+  th: { sail: { url: SAIL, loop: false, vol: 0.85, fade: 2.5 }, battle: { url: BATTLE, loop: true, vol: 1.7, fade: 1.2 } },
+  // streamed through <audio> elements (no 50 MB of decoded PCM held in memory on phones)
+  themeEl(name) {
+    const T = this.th[name], c = this.ctx; if (T.el || !c) return T.el;
+    const el = document.createElement('audio'); el.src = T.url; el.loop = T.loop; el.preload = 'auto'; el.crossOrigin = 'anonymous'; T.g = c.createGain(); T.g.gain.value = 0.0001;
+    try { c.createMediaElementSource(el).connect(T.g); T.g.connect(this.musG); } catch (e) { T.failed = true; return null; }
+    el.addEventListener('ended', () => { T.on = false; T.want = false; this.duck(); }); T.el = el; return el;
+  },
+  startTheme(name) {
+    const T = this.th[name], c = this.ctx; if (!c || T.on || T.failed) return; T.want = true; const el = this.themeEl(name); if (!el) return;
+    clearTimeout(T.stopT); T.g.gain.cancelScheduledValues(c.currentTime); T.g.gain.setValueAtTime(Math.max(T.g.gain.value, 0.0001), c.currentTime); T.g.gain.linearRampToValueAtTime(T.vol, c.currentTime + T.fade);
+    if (!T.loop && el.ended) el.currentTime = 0; const pr = el.play(); if (pr && pr.catch) pr.catch(() => { T.on = false; }); T.on = true; this.duck();
+  },
+  stopTheme(name, fade = 1.5) {
+    const T = this.th[name], c = this.ctx; T.want = false; if (!c || !T.on || !T.el) return; T.on = false; const g = T.g, el = T.el;
+    g.gain.cancelScheduledValues(c.currentTime); g.gain.setValueAtTime(Math.max(g.gain.value, 0.0001), c.currentTime); g.gain.linearRampToValueAtTime(0.0001, c.currentTime + fade);
+    T.stopT = setTimeout(() => { if (!T.on) { el.pause(); if (!T.loop) el.currentTime = 0; } this.duck(); }, fade * 1000 + 120);
+  },
+  duck() { if (this.ctx) this.genG.gain.setTargetAtTime((this.th.sail.on || this.th.battle.on) ? 0.1 : 1, this.ctx.currentTime, 1.2); },
+  // ---- synthesised crew reactions (formant voices, not recordings): panicked screams, rifle shots, monster roar
+  scream(pos, n = 3, vol = 1) {
+    const c = this.ctx; if (!c || c.state === 'suspended') return;
+    for (let i = 0; i < n; i++) {
+      const t0 = c.currentTime + 0.05 + Math.random() * 0.45 + i * 0.12, dur = 0.8 + Math.random() * 0.9, f0 = 300 + Math.random() * 360, dest = this.out(pos, vol * 0.5);
+      const o = c.createOscillator(), lfo = c.createOscillator(), lg = c.createGain(), env = c.createGain(); o.type = 'sawtooth'; lfo.frequency.value = 5.5 + Math.random() * 2; lg.gain.value = f0 * 0.035; lfo.connect(lg); lg.connect(o.frequency);
+      o.frequency.setValueAtTime(f0, t0); o.frequency.linearRampToValueAtTime(f0 * (1.7 + Math.random() * 0.5), t0 + dur * 0.35); o.frequency.linearRampToValueAtTime(f0 * 1.25, t0 + dur);
+      env.gain.setValueAtTime(0.0001, t0); env.gain.linearRampToValueAtTime(0.9, t0 + 0.05); env.gain.linearRampToValueAtTime(0.6, t0 + dur * 0.6); env.gain.linearRampToValueAtTime(0.0001, t0 + dur);
+      for (const [f1, f2, q, gn] of [[760, 920, 7, 1], [1250, 1750, 9, 0.55], [2900, 3100, 10, 0.2]]) { const bp = c.createBiquadFilter(), bg = c.createGain(); bp.type = 'bandpass'; bp.Q.value = q; bp.frequency.setValueAtTime(f1, t0); bp.frequency.linearRampToValueAtTime(f2, t0 + dur * 0.4); bg.gain.value = gn; o.connect(bp); bp.connect(bg); bg.connect(env); }
+      const nz = this.src('white', false), hp = c.createBiquadFilter(), ng = c.createGain(); hp.type = 'highpass'; hp.frequency.value = 2200; ng.gain.value = 0.18; nz.connect(hp); hp.connect(ng); ng.connect(env); env.connect(dest);
+      o.start(t0); lfo.start(t0); nz.start(t0, Math.random() * 2); o.stop(t0 + dur + 0.05); lfo.stop(t0 + dur + 0.05); nz.stop(t0 + dur + 0.05);
+    }
+  },
+  rifle(pos, vol = 1) { this.burst('white', 'bandpass', 3400, 900, 0.1, 0.45 * vol, pos, 0.8); this.tone('sine', 170, 55, 0.14, 0.4 * vol, pos); },
+  roar(pos, vol = 1) {
+    const c = this.ctx; if (!c || c.state === 'suspended') return; const t0 = c.currentTime + 0.02, dur = 2.4, dest = this.out(pos, 0.9 * vol), env = c.createGain();
+    const sh = c.createWaveShaper(), curve = new Float32Array(256); for (let i = 0; i < 256; i++) { const x = i / 128 - 1; curve[i] = Math.tanh(x * 3.2); } sh.curve = curve;
+    const trem = c.createOscillator(), tg = c.createGain(); trem.frequency.value = 13; tg.gain.value = 0.35; trem.connect(tg); tg.connect(env.gain);
+    env.gain.setValueAtTime(0.0001, t0); env.gain.linearRampToValueAtTime(0.7, t0 + 0.35); env.gain.linearRampToValueAtTime(0.55, t0 + 1.4); env.gain.linearRampToValueAtTime(0.0001, t0 + dur);
+    for (const [f, d] of [[84, 0], [126, 7], [57, -5]]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.detune.value = d; o.frequency.setValueAtTime(f, t0); o.frequency.linearRampToValueAtTime(f * 1.35, t0 + 0.5); o.frequency.exponentialRampToValueAtTime(f * 0.55, t0 + dur); const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 2.4; bp.frequency.setValueAtTime(280, t0); bp.frequency.linearRampToValueAtTime(760, t0 + 0.6); bp.frequency.linearRampToValueAtTime(240, t0 + dur); o.connect(bp); bp.connect(sh); o.start(t0); o.stop(t0 + dur + 0.05); }
+    const nz = this.src('brown', false), lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 420; nz.connect(lp); lp.connect(sh); sh.connect(env); env.connect(dest); trem.start(t0); trem.stop(t0 + dur + 0.05); nz.start(t0, Math.random() * 2); nz.stop(t0 + dur);
+  },
   // generative military ambient music: dark pad chords + low pulse + sparse brass-like stabs
   startMusic() {
     const c = this.ctx; const roots = [55, 49, 58.27, 65.41]; let bar = 0;
@@ -137,12 +180,12 @@ export const Audio = {
       for (const [m, g] of [[1, 0.5], [1.5, 0.3], [2.4, 0.2], [3, 0.12]]) {
         const o = c.createOscillator(), e = c.createGain(), fl = c.createBiquadFilter(); o.type = 'sawtooth'; o.frequency.value = r * m; o.detune.value = (Math.random() - 0.5) * 12;
         fl.type = 'lowpass'; fl.frequency.setValueAtTime(300, t); fl.frequency.linearRampToValueAtTime(900, t + 4); fl.frequency.linearRampToValueAtTime(250, t + 8);
-        e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(0.05 * g, t + 3); e.gain.linearRampToValueAtTime(0, t + 8.2); o.connect(fl); fl.connect(e); e.connect(this.musG); o.start(t); o.stop(t + 8.3);
+        e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(0.05 * g, t + 3); e.gain.linearRampToValueAtTime(0, t + 8.2); o.connect(fl); fl.connect(e); e.connect(this.genG); o.start(t); o.stop(t + 8.3);
       }
       for (let i = 0; i < 8; i++) { // war-drum pulse
-        const tt = t + i * 1; const s = this.src('brown', false), fl = c.createBiquadFilter(), e = c.createGain(); fl.type = 'lowpass'; fl.frequency.value = 160; e.gain.setValueAtTime(i % 4 === 0 ? 0.5 : 0.18, tt); e.gain.exponentialRampToValueAtTime(0.001, tt + 0.45); s.connect(fl); fl.connect(e); e.connect(this.musG); s.start(tt, Math.random()); s.stop(tt + 0.5);
+        const tt = t + i * 1; const s = this.src('brown', false), fl = c.createBiquadFilter(), e = c.createGain(); fl.type = 'lowpass'; fl.frequency.value = 160; e.gain.setValueAtTime(i % 4 === 0 ? 0.5 : 0.18, tt); e.gain.exponentialRampToValueAtTime(0.001, tt + 0.45); s.connect(fl); fl.connect(e); e.connect(this.genG); s.start(tt, Math.random()); s.stop(tt + 0.5);
       }
-      if (bar % 2 === 0) { const o = c.createOscillator(), e = c.createGain(); o.type = 'triangle'; o.frequency.value = r * 4 * (bar % 4 ? 1.5 : 1.2); e.gain.setValueAtTime(0, t + 4); e.gain.linearRampToValueAtTime(0.05, t + 4.4); e.gain.linearRampToValueAtTime(0, t + 6.5); o.connect(e); e.connect(this.musG); o.start(t + 4); o.stop(t + 6.6); }
+      if (bar % 2 === 0) { const o = c.createOscillator(), e = c.createGain(); o.type = 'triangle'; o.frequency.value = r * 4 * (bar % 4 ? 1.5 : 1.2); e.gain.setValueAtTime(0, t + 4); e.gain.linearRampToValueAtTime(0.05, t + 4.4); e.gain.linearRampToValueAtTime(0, t + 6.5); o.connect(e); e.connect(this.genG); o.start(t + 4); o.stop(t + 6.6); }
       setTimeout(play, 7900);
     };
     play();

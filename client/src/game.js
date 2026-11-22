@@ -79,7 +79,7 @@ export class Game {
     if (this.yard.ship) this.yard.ship.root.visible = false; this.lastFireSel = -1; this.alliance = w.alliance || ''; this.lowHpBeep = 0;
     if (w.player) this.hudPlayer = w.player;
   }
-  clearBattle() { this.threat?.clear(); this.crates?.clear(); this.lastFire?.clear();
+  clearBattle() { this.sailDone = false; this.combatT = -99; Audio.stopTheme('battle', 0.6); Audio.stopTheme('sail', 0.6); this.threat?.clear(); this.crates?.clear(); this.lastFire?.clear();
     for (const e of this.ents.values()) this.removeEnt(e); this.ents.clear(); for (const p of this.projs.values()) this.scene.remove(p.mesh); this.projs.clear();
     if (this.me) { this.scene.remove(this.me.mesh.root); disposeShip(this.me.mesh); this.me = null; }
     for (const b of this.beams) this.scene.remove(b); this.beams = []; this.map.open && this.closeMap(); this.mission = null; this.ready = false;
@@ -154,10 +154,10 @@ export class Game {
       case 'fire': { const w = WEAPONS[ev.w]; if (!w) break; if (!me || ev.id !== me.id) this.lastFire.set(ev.id, { x: ev.x, z: ev.z, t: this.t }); const dx = Math.sin(ev.hd), dz = -Math.cos(ev.hd); const big = ev.w === 'cannon_main' ? 1.8 : ev.w === 'cannon_sec' ? 1 : 0.5;
         this.flashAt(ev.x, ev.y + 3, ev.z, big ? 900 : 260);
         if (w.kind === 'gun') fx.muzzle(ev.x, ev.y, ev.z, dx, dz, big); else if (w.kind === 'missile') { fx.missileLaunch(ev.x, ev.y + 4, ev.z, ev.hd, ev.w === 'cruise' ? 1.5 : 1); this.flashAt(ev.x, ev.y + 6, ev.z, 2600); if (me && ev.id === me.id) fx.shake = Math.max(fx.shake, 0.3); }
-        Audio.sfx(w.sfx, { x: ev.x, y: ev.y, z: ev.z }, 1); const E = this.ents.get(ev.id); if (E) { E.aimUntil = this.t + 3; E.aimDir = ev.hd; } if (me && ev.id === me.id) fx.shake = Math.max(fx.shake, ev.w === 'cannon_main' ? 0.5 : 0.12); break; }
+        Audio.sfx(w.sfx, { x: ev.x, y: ev.y, z: ev.z }, 1); const E = this.ents.get(ev.id); if (w.monster && E && this.t - (E.roarT || -9) > 5 && dist(ev.x, ev.z) < 4500) { E.roarT = this.t; Audio.roar({ x: ev.x, y: 8, z: ev.z }, 1); fx.splash(ev.x, ev.z, 2.2); } if (E) { E.aimUntil = this.t + 3; E.aimDir = ev.hd; } if (me && ev.id === me.id) fx.shake = Math.max(fx.shake, ev.w === 'cannon_main' ? 0.5 : 0.12); break; }
       case 'ex': { const size = clamp(ev.r / 11, 0.5, 4); this.flashAt(ev.x, ev.y + 4, ev.z, 1500 * size); fx.explosion(ev.x, ev.y, ev.z, size, !!ev.air); if (ev.w) fx.splash(ev.x, ev.z, size); Audio.sfx('expl', { x: ev.x, y: ev.y, z: ev.z }, size, dist(ev.x, ev.z)); break; }
       case 'sp': fx.splash(ev.x, ev.z, ev.s === 2 ? 2.2 : 1); Audio.sfx('splash', { x: ev.x, y: 0, z: ev.z }, ev.s === 2 ? 1.6 : 0.8); break;
-      case 'hit': { const hk = clamp(ev.d / 120, 0.4, 3); for (let i = 0; i < Math.round(5 * hk); i++) fx.nrm.add(ev.x + fx.rnd(1.5), ev.y, ev.z + fx.rnd(1.5), fx.rnd(5), 3 + Math.random() * 7, fx.rnd(5), 1.4 + Math.random(), 1.6 * hk, 7 * hk, [0.25, 0.23, 0.2, 0.7], [0.08, 0.08, 0.08, 0], -0.5, 0.5); this.flashAt(ev.x, ev.y + 3, ev.z, 600 * hk); if (hk > 1.6) fx.debris(ev.x, ev.y, ev.z, 6, hk * 0.5);
+      case 'hit': { if (me && ev.a === me.id) this.combatT = this.t; const hk = clamp(ev.d / 120, 0.4, 3); for (let i = 0; i < Math.round(5 * hk); i++) fx.nrm.add(ev.x + fx.rnd(1.5), ev.y, ev.z + fx.rnd(1.5), fx.rnd(5), 3 + Math.random() * 7, fx.rnd(5), 1.4 + Math.random(), 1.6 * hk, 7 * hk, [0.25, 0.23, 0.2, 0.7], [0.08, 0.08, 0.08, 0], -0.5, 0.5); this.flashAt(ev.x, ev.y + 3, ev.z, 600 * hk); if (hk > 1.6) fx.debris(ev.x, ev.y, ev.z, 6, hk * 0.5);
         for (let i = 0; i < 6; i++) fx.add.add(ev.x, ev.y, ev.z, fx.rnd(14), Math.random() * 14, fx.rnd(14), 0.35, 1.0, 0.2, [1, 0.9, 0.5, 1], [1, 0.4, 0, 0], 20, 0.3); Audio.sfx('hit', { x: ev.x, y: ev.y, z: ev.z }, 1);
         if (me && ev.a === me.id) this.myHit.set(ev.t, this.t);
         if (me && ev.t === me.id) { if (me.you && ev.d >= me.you.mhp * 0.3) this.slowMo(1.0, 0.3); this.onHitMe(ev, me); this.dmgFlash = Math.min(1, 0.3 + ev.d / 400); fx.shake = Math.max(fx.shake, Math.min(1, ev.d / 300)); }
@@ -258,6 +258,7 @@ export class Game {
     if (this.fx.shake > 0) { const k = this.fx.shake * 0.5 * (this.settings.shake ?? 1); cam.position.x += (Math.random() - 0.5) * k; cam.position.y += (Math.random() - 0.5) * k; cam.position.z += (Math.random() - 0.5) * k; }
     Audio.listener(cam.position, cam.getWorldDirection(tmpV)); this.ambT -= dt;
     if (this.skyT === undefined) this.skyT = 6; this.skyT -= dt; if (this.skyT <= 0) { this.skyT = 7 + Math.random() * 12; const nt = nightFactor(w.tod); if (nt < 0.6 && lw.storm < 0.5 && cam.position.y > 0) { const a = Math.random() * 6.28; Audio.sfx('gull', { x: cam.position.x + Math.cos(a) * 220, y: 60, z: cam.position.z + Math.sin(a) * 220 }, 1); } else if (Math.random() < 0.5 && cam.position.y > 0) Audio.sfx('creak', null, 0.7 + lw.sea * 0.6); }
+    this.director(dt, me, S, cam);
     if (this.ambT <= 0) { this.ambT = 0.1; const you = me.you; Audio.updateAmbient({ speedFrac: S.spd / (me.st.maxSpeed || 20), wind: clamp(w.windSpeed / 34, 0, 1), rain: lw.rain, sea: clamp(lw.sea, 0, 1), bliz: lw.bliz, underwater: cam.position.y < 0, lowHp: !!you && me.alive && you.hp / you.mhp < 0.25, engineBase: 38 + Math.min(40, def.len * 0.1) }); }
     // -- beams for mission waypoints, labels, hud
     this.updateBeams(); this.updateLabels(dt); this.updateHud(dt, info);
@@ -359,6 +360,39 @@ export class Game {
       else if (P.ty === 'd' && P.w === 'drone') { for (const r of P.mesh.userData.rot || []) r.rotation.y += dt * 60; }
     }
   }
+  // Music + crew behaviour: sail theme when leaving port, battle theme in combat, crew panic / rifle fire when a sea monster closes in.
+  director(dt, me, S, cam) {
+    const fx = this.fx;
+    if (!this.tracers) { this.tracers = []; for (let i = 0; i < 28; i++) { const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, 1)]), new THREE.LineBasicMaterial({ color: 0xffe9a0, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); l.visible = false; l.frustumCulled = false; l.userData.t = 0; this.scene.add(l); this.tracers.push(l); } this.rifleBudget = 0; }
+    this.rifleBudget = Math.min(6, this.rifleBudget + dt * 18);
+    for (const l of this.tracers) if (l.visible) { l.userData.t -= dt; l.position.addScaledVector(l.userData.v, dt); l.material.opacity = Math.max(0, l.userData.t / 0.14); if (l.userData.t <= 0) l.visible = false; }
+    const mons = []; for (const E of this.ents.values()) if (E.def?.monster && E.last && !E.dead && E.r !== 'a') mons.push(E);
+    let md = 1e9; for (const E of mons) md = Math.min(md, Math.hypot(E.last.x - S.x, E.last.z - S.z));
+    const fighting = this.t - (this.combatT ?? -99) < 9 || md < 2600;
+    if (fighting) { this.fightT = this.t; Audio.stopTheme('sail', 1.2); Audio.startTheme('battle'); } else if (this.th_on !== false && this.t - (this.fightT ?? -99) > 7) Audio.stopTheme('battle', 3.5);
+    if (!this.sailDone && S.spd > 3 && !fighting) { this.sailDone = true; Audio.startTheme('sail'); }
+    for (const M of mons) { // first sight: roar; constant water streaming off its hide
+      const mx = M.last.x, mz = M.last.z, d = Math.hypot(mx - cam.position.x, mz - cam.position.z); if (d > 3800) continue;
+      if (!M.seen) { M.seen = true; Audio.roar({ x: mx, y: 8, z: mz }, 1); fx.splash(mx, mz, 3); }
+      M.dripT = (M.dripT ?? 0) - dt; if (M.dripT <= 0) { M.dripT = 0.12; const R = (M.def.len || 100) * 0.35; fx.spray(mx + fx.rnd(R), 4 + Math.random() * (M.def.height || 30) * 0.5, mz + fx.rnd(R), fx.rnd(2), fx.rnd(2)); }
+    }
+    if (!mons.length) return;
+    const ships = [me.mesh && { E: null, x: S.x, z: S.z, mesh: me.mesh }]; for (const E of this.ents.values()) if (E.mesh && E.last && !E.def?.monster && !E.dead && E.r !== 'a') ships.push({ E, x: E.last.x, z: E.last.z, mesh: E.mesh });
+    for (const sh of ships) {
+      if (!sh) continue; let M = null, dm = 1e9; for (const m of mons) { const dd = Math.hypot(m.last.x - sh.x, m.last.z - sh.z); if (dd < dm) { dm = dd; M = m; } }
+      if (!M || dm > 1700 || Math.hypot(sh.x - cam.position.x, sh.z - cam.position.z) > 2200) continue;
+      const rec = sh.E || this; rec.scrT = (rec.scrT ?? 0.4 + Math.random()) - dt;
+      if (rec.scrT <= 0) { rec.scrT = 1.8 + Math.random() * 3; Audio.scream({ x: sh.x, y: 8, z: sh.z }, 2 + ((Math.random() * 3) | 0), dm < 600 ? 1.2 : 0.8); }
+      const crew = sh.mesh.parts?.crew; if (!crew || !crew.group.visible || dm > 1100) continue;
+      rec.rifT = (rec.rifT ?? 0) - dt; if (rec.rifT > 0 || this.rifleBudget < 1) continue; rec.rifT = 0.1 + Math.random() * 0.22; this.rifleBudget -= 1;
+      const kids = crew.group.children; if (!kids.length) continue; kids[(Math.random() * kids.length) | 0].getWorldPosition(tmpV); tmpV.y += 1.4;
+      const tx = M.last.x + fx.rnd((M.def.len || 100) * 0.25), ty = 4 + Math.random() * (M.def.height || 30) * 0.6, tz = M.last.z + fx.rnd((M.def.len || 100) * 0.25), dx = tx - tmpV.x, dy = ty - tmpV.y, dz = tz - tmpV.z, dl = Math.hypot(dx, dy, dz) || 1;
+      const l = this.tracers.find((q) => !q.visible); fx.muzzle(tmpV.x, tmpV.y, tmpV.z, dx / dl, dz / dl, 0.25);
+      if (l) { l.visible = true; l.userData.t = 0.14; l.userData.v = new THREE.Vector3(dx / dl, dy / dl, dz / dl).multiplyScalar(500); l.position.copy(tmpV); l.lookAt(tmpV.x + dx, tmpV.y + dy, tmpV.z + dz); l.scale.set(1, 1, 18); }
+      if (this.t - (this._rifS ?? 0) > 0.07) { this._rifS = this.t; Audio.rifle({ x: tmpV.x, y: tmpV.y, z: tmpV.z }, 0.7); }
+      if (Math.random() < 0.3) fx.spray(M.last.x + fx.rnd((M.def.len || 100) * 0.2), ty, M.last.z + fx.rnd((M.def.len || 100) * 0.2), 0, 0);
+    }
+  }
   updateBeams() {
     const wps = (this.mission?.wps || []).filter((w) => !w[2]); while (this.beams.length < wps.length) { const m = new THREE.Mesh(new THREE.CylinderGeometry(6, 6, 600, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0x2fd47a, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide, fog: false })); m.position.y = 300; this.scene.add(m); this.beams.push(m); }
     this.beams.forEach((b, i) => { const w = wps[i]; b.visible = !!w; if (w) { b.position.x = w[0]; b.position.z = w[1]; b.material.opacity = 0.18 + 0.1 * Math.sin(this.t * 3); } });
@@ -396,6 +430,7 @@ export class Game {
     return [lx, lz, E.id];
   }
   onHitMe(ev, me) { // who hit me, and from where
+    this.combatT = this.t;
     const A = ev.a && this.ents.get(ev.a), lf = ev.a && this.lastFire.get(ev.a); const pos = A?.last ? { x: A.last.x, z: A.last.z } : lf && this.t - lf.t < 12 ? lf : null;
     if (!pos || !me.S) { this.threat.say('HIT BY UNSEEN ENEMY — check radar / sonar'); return; }
     const d = Math.hypot(pos.x - me.S.x, pos.z - me.S.z), b = bearingOf(pos.x - me.S.x, pos.z - me.S.z), nm = A?.n || 'enemy';
