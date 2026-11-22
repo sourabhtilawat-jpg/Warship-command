@@ -14,7 +14,7 @@ export const Audio = {
     c.onstatechange = () => { this.lastState = c.state; wake(); };
     for (const ev of ['pointerdown', 'touchstart', 'keydown']) addEventListener(ev, wake, { passive: true });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); }); this.wakeTimer = setInterval(() => { wake(); const c2 = this.ctx; if (!c2 || c2.state !== 'running' || document.hidden) { this._ct = -1; return; } if (this._ct === c2.currentTime) { this._frozen = (this._frozen || 0) + 1; if (this._frozen >= 2) { this._frozen = 0; c2.suspend().then(() => c2.resume()).catch(() => {}); } } else this._frozen = 0; this._ct = c2.currentTime; }, 1500);
-    this.master = c.createGain(); this.master.connect(c.destination);
+    this.master = c.createGain(); { const lim = c.createDynamicsCompressor(); lim.threshold.value = -8; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.15; this.master.connect(lim); lim.connect(c.destination); } // limiter: recordings clipped at 0 dBFS
     this.sfxG = c.createGain(); this.sfxG.connect(this.master);
     this.musG = c.createGain(); this.musG.connect(this.master); this.genG = c.createGain(); this.genG.connect(this.musG);   // genG = generative ambient music (ducked under the film themes)
     this.voiceG = c.createGain(); this.voiceG.connect(this.master);
@@ -89,6 +89,7 @@ export const Audio = {
   win() { if (!this.ctx) return; [0, 4, 7, 12, 16, 19, 24].forEach((st, i) => this.tone('triangle', 262 * Math.pow(1.0595, st), 262 * Math.pow(1.0595, st) * 1.005, 0.5, 0.16, null, i * 0.11)); this.tone('sawtooth', 131, 131, 1.4, 0.07, null, 0.7); },
   sfx(name, pos, scale = 1, dist = 0) {
     if (!this.ctx || this.ctx.state === 'suspended') return;
+    if (name === 'expl' || name === 'missile' || name === 'torpedo' || name === 'cannon') this.dip();
     const d = (name === 'thunder' || name === 'expl' || name === 'calve') ? Math.min(dist / 343, 5) : 0;
     if (SAMPLE_MAP[name] && this.play(name, pos, name === 'expl' ? 0.6 + 0.5 * Math.min(scale, 2) : name === 'horn' ? Math.min(1.3, 0.8 + 0.2 * scale) : 1, name === 'horn' ? Math.max(0.7, Math.min(1.3, 1.25 - 0.25 * scale)) : undefined)) return; // big hulls sound deeper
     switch (name) {
@@ -141,7 +142,8 @@ export const Audio = {
     const el = document.createElement('audio'); el.src = T.url; el.loop = T.loop; el.preload = 'auto'; el.volume = 0; el.setAttribute('playsinline', ''); T.vcur = 0;
     el.addEventListener('ended', () => { T.on = false; T.want = false; this.duck(); }); T.el = el; return el;
   },
-  themeVol(name) { return Math.min(1, this.th[name].vol * this.vol.music * this.vol.master * 0.85); },
+  themeVol(name) { return Math.min(1, ({ sail: 0.75, battle: 0.9 }[name] || 0.75) * this.vol.music * this.vol.master); },
+  dip() { for (const n of ['sail', 'battle']) { const T = this.th[n]; if (T.on && T.el && !T.ramp?.active) T.el.volume = this.themeVol(n) * 0.5; } clearTimeout(this._dipT); this._dipT = setTimeout(() => this.refreshThemes(), 650); }, // music ducks under big bangs so effects stay audible
   themeRamp(name, to, secs, done) { // JS volume ramp (element.volume)
     const T = this.th[name]; clearInterval(T.ramp); const from = T.vcur ?? 0, t0 = performance.now();
     T.ramp = setInterval(() => { const k = Math.min(1, (performance.now() - t0) / (secs * 1000)); T.vcur = from + (to - from) * k; try { T.el.volume = Math.max(0, Math.min(1, T.vcur)); } catch (e) { /* ignore */ } if (k >= 1) { clearInterval(T.ramp); done && done(); } }, 60);

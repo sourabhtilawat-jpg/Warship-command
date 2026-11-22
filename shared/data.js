@@ -290,3 +290,25 @@ export const CAMPAIGN = {
     { m: 'mon3', story: 'Final Chapter - The Kraken: The source of the attacks rises. End Operation Tidebreaker.' },
   ],
 };
+
+// ---- Balance pass (applied once at load, shared by client + server) ----
+// Missiles / torpedoes / aircraft hit much harder; guns a bit harder; every reload is quicker. Monster weapons are left alone.
+for (const w of Object.values(WEAPONS)) {
+  if (w.monster) continue;
+  const k = w.kind === 'missile' || w.kind === 'torpedo' || w.kind === 'aircraft' || w.kind === 'depth' ? 2.4 : w.kind === 'gun' ? 1.5 : 1;
+  w.dmg = Math.round(w.dmg * k); if (w.aoe) w.aoe = Math.round(w.aoe * 1.3);
+  if (w.kind !== 'ciws' && w.kind !== 'aa' && w.reload > 0.6) w.reload = +(w.reload * 0.45).toFixed(2);
+}
+// Every combat ship gets a proper surface battery, a missile rack and (big ships) torpedoes + long-range strike weapons.
+const CIVIL = new Set(['mercy']);
+for (const sh of SHIPS) {
+  if (CIVIL.has(sh.id)) continue; const L = sh.loadout, has = (...ids) => L.some(([w]) => ids.includes(w)), sub = sh.cat === 'F' || sh.design?.sub;
+  if (sub) { if (!has('missile', 'cruise', 'harpoon')) L.push(['missile', 2]); continue; }
+  if (!has('cannon_main', 'cannon_sec', 'railgun')) L.push([sh.len >= 200 ? 'cannon_main' : 'cannon_sec', sh.len >= 200 ? 2 : 1]);
+  if (sh.len >= 200 && !has('cannon_main', 'railgun')) L.push(['cannon_main', 2]);
+  if (sh.len >= 250 && !has('railgun')) L.push(['railgun', 1]);
+  if (!has('gun_small')) L.push(['gun_small', 2]);
+  if (!has('missile')) L.push(['missile', sh.len >= 200 ? 6 : 2]);
+  if (sh.len >= 150 && !has('torpedo')) L.push(['torpedo', 2]);
+  if (sh.len >= 250 && !has('harpoon', 'cruise')) L.push(['harpoon', 4]);
+}

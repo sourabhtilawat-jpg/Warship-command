@@ -25,6 +25,7 @@ try {
   ok(r.arrow, 'monster shows as a purple edge arrow'); ok(r.roar >= 1, 'monster roars when first seen'); ok(r.scream >= 1, 'crew screams as the monster closes in'); ok(r.crew && r.rifle >= 3 && r.tr > 0, `crew fire rifles at the monster (${r.rifle} shots, ${r.tr} tracers)`);
   await sleep(1500); const dec = await p.evaluate(() => { const T = window.__wc.Audio.th; return { sail: T.sail.el?.readyState, battle: T.battle.el?.readyState, bd: T.battle.el?.duration, playing: !T.battle.el?.paused, state: window.__wc.Audio.ctx.state }; }); ok(dec.bd > 150 && dec.playing, 'battle music streams in the browser ' + JSON.stringify(dec)); await p.screenshot({ path: 'tests/shots/director.png', timeout: 120000 }).catch(() => {});
   const bn = await p.evaluate(() => { const W = window.__wc; W.Audio.streak(4); W.Audio.win(); return true; }); ok(bn, 'streak and win sounds run without error');
+  const cr = await p.evaluate(async () => { const W = window.__wc, c = W.controls; c.setCruise(true); c.s.thr = 0.2; await new Promise((r) => setTimeout(r, 400)); const on = c.s.cruise && c.s.thr === 1; W.game.showHit(420, false); const hm = document.getElementById('h-hitmark')?.classList.contains('big'); c.setCruise(false); return { on, hm }; }); ok(cr.on, 'cruise control holds full throttle'); ok(cr.hm, 'hit marker shows damage');
   ok(!errs.length, 'no page / frame errors ' + JSON.stringify(errs.slice(0, 3)));
 } catch (e) { ok(false, 'exception: ' + e.message.slice(0, 300)); }
 console.log(`${pass} passed, ${fail} failed`); await b.close(); process.exit(fail ? 1 : 0);

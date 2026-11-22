@@ -194,8 +194,8 @@ export class Room {
       }
       default: return false;
     }
-    w.ammo -= used;
-    w.ready = this.time + def.reload * reloadMul;
+    w.ammo -= used; if (w.ammo <= 0 && ship.kind !== 'ai') w.refillAt = this.time + 1.0;   // instant-ish resupply: empty magazines refill 1 s later
+    w.ready = this.time + def.reload * reloadMul * (ship.kind === 'ai' ? 1 : 0.7);
     ship.lastFire = this.time;
     this.ev({ k: 'fire', id: ship.id, w: w.id, x: r1(s.x + fx * ship.def.len * 0.28), y: ship.def.height * 0.55, z: r1(s.z + fz * ship.def.len * 0.28), hd: r2(Math.atan2(ax, -az)) });
     return true;
@@ -210,15 +210,15 @@ export class Room {
     let mult = ratio >= 1 ? 1 : Math.max(0.15, Math.pow(ratio, 1.15));
     if (cls === 'torpedo' || cls === 'depth') mult = Math.max(mult, 0.55);
     const crit = Math.random() < 0.06 + (ratio >= 1.4 ? 0.05 : 0);
-    let d = dmg * mult * (crit ? 2 : 1) * (target.kind === 'ai' && target.team === 'boss' ? 0.85 : 1);
+    let d = dmg * mult * (crit ? 2 : 1) * (target.kind === 'ai' && target.team === 'boss' && !target.def.monster ? 0.85 : 1);
     if (target.zones) {
       let best = null, bd = 1e9;
       const s = target.s, fx = Math.sin(s.hdg), fz = -Math.cos(s.hdg);
       const along = ((hit?.x ?? s.x) - s.x) * fx + ((hit?.z ?? s.z) - s.z) * fz;
       for (const z of target.zones) { const dd = Math.abs(along / target.def.len - z.at); if (dd < bd) { bd = dd; best = z; } }
       if (best && !best.dead) {
-        best.hp -= d * 0.55; if (best.hp <= 0) { best.dead = true; best.hp = 0; this.ev({ k: 'zone', id: target.id, z: best.id, name: best.name }); this.hub.broadcastRoom(this, { t: 'chat', ch: 'sys', from: 'SYSTEM', text: `${best.name} of ${target.name} destroyed!` }); }
-        d *= 0.55;
+        best.hp -= d * 0.55 * (target.def.monster ? 0.5 : 1); if (best.hp <= 0) { best.dead = true; best.hp = 0; this.ev({ k: 'zone', id: target.id, z: best.id, name: best.name }); this.hub.broadcastRoom(this, { t: 'chat', ch: 'sys', from: 'SYSTEM', text: `${best.name} of ${target.name} destroyed!` }); }
+        d *= target.def.monster ? 0.9 : 0.55;
       } else if (target.zones.every((z) => z.dead)) d *= 1.8;
     }
     d = Math.max(1, d);
@@ -369,6 +369,7 @@ export class Room {
     if (ship.pid) { ship.sailAcc += moved; if (ship.sailAcc > 500) { track(ship.pid, 'sailed', Math.round(ship.sailAcc)); ship.sailAcc = 0; } }
     // fire damage
     if (ship.fireT > 0) { ship.fireT -= dt; const d = ship.fireDps * dt; ship.hp -= d; if (ship.hp <= 0) this.sinkShip(ship, this.lastAttacker(ship)); if (ship.fireT <= 0) ship.fireDps = 0; }
+    if (ship.kind !== 'ai') for (const w of ship.weapons) { if (w.refillAt && this.time >= w.refillAt) { w.ammo = w.max; w.refillAt = 0; if (ship.pid) this.hub.send(this.clients.get(ship.pid), { t: 'toast', msg: '♻ ' + WEAPONS[w.id].name + ' resupplied' }); } else if (w.ammo < w.max) w.ammo = Math.min(w.max, w.ammo + w.max * 0.012 * dt); }
     // safe zone: repair + resupply (free, slow)
     if (ship.team === 'player' && inSafeZone(s.x, s.z)) {
       ship.hp = Math.min(ship.maxHp, ship.hp + ship.maxHp * 0.04 * dt); ship.fireT = 0;
@@ -563,8 +564,9 @@ export class Room {
     this.ambientT -= dt; this.bossT -= dt; this.monsterT = (this.monsterT ?? 90) - dt;
     if (this.ambientT > 0) return; this.ambientT = 6;
     const count = (pred) => { let n = 0; for (const s of this.ships.values()) if (s.alive && pred(s)) n++; return n; };
+    const inMission = this.missions.active.size > 0;   // free roam only: no ambient pirates / enemy fleets / bosses while a mission runs
     const pirates = count((s) => s.team === 'pirate' && !s.missionId && !s.roam);
-    if (pirates < 5 && this.clients.size > 0) {
+    if (pirates < 5 && this.clients.size > 0 && !inMission) {
       const sk = ISLAND_BY_ID.skull; const topLv = Math.max(1, ...[...this.clients.values()].map((c) => c.p?.level || 1)); const kinds = topLv >= 5 ? ['pirate_skiff', 'pirate_gunboat', 'pirate_gunboat', 'pirate_frigate'] : ['pirate_skiff', 'pirate_gunboat']; // starter captains do not meet raider frigates yet
       const a = Math.random() * 6.28, d = sk.r + rnd(120, 500);
       this.spawnAI(kinds[Math.floor(Math.random() * kinds.length)], 'pirate', sk.x + Math.sin(a) * d, sk.z - Math.cos(a) * d, { patrolR: 900, home: [sk.x, sk.z], aiLevel: 0.55 });
@@ -581,17 +583,17 @@ export class Room {
         R.forEach(([k, route], i) => { if (count((s) => s.traffic === 'm' + i)) return; const st = route[0]; const sh = this.spawnAI(k, 'convoy', st[0], st[1], { route: route.map((r) => [...r]), loop: true }); sh.traffic = 'm' + i; sh.name = (k === 'cargo' ? 'Merchant ' : 'Tanker ') + ['Aurora', 'Meridian', 'Kestrel', 'Polaris'][i]; });
         [['sentinel', [[600, 2000], [-600, 2000], [-400, 2900], [500, 2900]]], ['havoc', [[1200, 1200], [200, 1700], [-1500, 1300], [-200, 600]]]].forEach(([k, route], i) => { if (count((s) => s.traffic === 'p' + i)) return; const sh = this.spawnAI(k, 'convoy', route[0][0], route[0][1], { route: route.map((r) => [...r]), loop: true }); sh.traffic = 'p' + i; sh.name = 'Coast Guard ' + (i + 1); });
       }
-      if (count((s) => s.team === 'pirate' && s.roam) < 3) {
+      if (!inMission && count((s) => s.team === 'pirate' && s.roam) < 3) {
         const spots = [[3300, 2400], [-3300, 2300], [2800, 3800], [-2600, 3800]]; const sp = spots[Math.floor(Math.random() * spots.length)];
         const sh = this.spawnAI(Math.random() < 0.5 ? 'pirate_skiff' : 'pirate_gunboat', 'pirate', sp[0] + rnd(-200, 200), sp[1] + rnd(-200, 200), { patrolR: 900, home: sp, aiLevel: 0.5 }); sh.roam = true;
       }
     }
     const redoubt = ISLAND_BY_ID.redoubt;
-    if (this.clients.size > 0 && count((s) => s.team === 'enemy' && !s.missionId) < 3) {
+    if (this.clients.size > 0 && !inMission && count((s) => s.team === 'enemy' && !s.missionId) < 3) {
       const a = Math.random() * 6.28, d = redoubt.r + rnd(150, 400);
       this.spawnAI(Math.random() < 0.3 ? 'enemy_cruiser' : 'enemy_destroyer', 'enemy', redoubt.x + Math.sin(a) * d, redoubt.z - Math.cos(a) * d, { patrolR: 700, aiLevel: 0.75 });
     }
-    if (this.clients.size > 0 && count((s) => s.team === 'enemy' && s.def.sub && !s.missionId) < 1 && Math.random() < 0.3) {
+    if (this.clients.size > 0 && !inMission && count((s) => s.team === 'enemy' && s.def.sub && !s.missionId) < 1 && Math.random() < 0.3) {
       this.spawnAI('enemy_sub', 'enemy', 1500 + rnd(-300, 300), -2400 + rnd(-200, 200), { patrolR: 600, aiLevel: 0.7, depth: 35 });
     }
     // sea monsters: one roams the open ocean at a time, far from harbours; it hunts captains that stray close
@@ -607,7 +609,7 @@ export class Room {
       }
       if (this.monsterT <= 0) this.monsterT = 30;
     }
-    if (this.clients.size > 0 && this.bossT <= 0 && !count((s) => s.team === 'boss' && s.defId === 'iron_colossus')) {
+    if (this.clients.size > 0 && !inMission && this.bossT <= 0 && !count((s) => s.team === 'boss' && s.defId === 'iron_colossus')) {
       const b = this.spawnAI('iron_colossus', 'boss', -2300, -2300, { patrolR: 500, aiLevel: 0.9 });
       this.hub.broadcastRoom(this, { t: 'chat', ch: 'sys', from: 'SYSTEM', text: '⚠ The IRON COLOSSUS has appeared in the Dread Trench! Alliances: attack it together.' });
       this.bossT = 9999;

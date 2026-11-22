@@ -5,7 +5,8 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const wrapAngle = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
 
 // Arcade pacing: hull speeds in data are "realistic-ish"; the game runs them faster so crossing the map is fun.
-export const speedMul = (def) => (def.design?.cargo || def.design?.tanker ? 2.6 : 1.6 * Math.max(1.6, Math.min(4, 7.5 * Math.pow(def.speed, -0.4))));  // slower hulls get a bigger boost: final speeds ~30-60 m/s
+const bigBoost = (def) => (def.len > 400 ? 1.3 : def.len > 250 ? 1.25 : def.len > 120 ? 1.2 : 1.1); // everything is quicker; the bigger the hull the bigger the boost
+export const speedMul = (def) => bigBoost(def) * (def.design?.cargo || def.design?.tanker ? 2.6 : 1.6 * Math.max(1.6, Math.min(4, 7.5 * Math.pow(def.speed, -0.4))));  // slower hulls get a bigger boost: final speeds ~30-60 m/s
 export const turnMul = (def) => (def.design?.cargo || def.design?.tanker ? 1.6 : 2.0);
 /** Derive effective stats from ship def + upgrade levels + damage state. */
 export function effectiveStats(def, up = {}, dmg = {}) {
@@ -14,12 +15,12 @@ export function effectiveStats(def, up = {}, dmg = {}) {
   const hpFrac = dmg.hpFrac ?? 1;
   const engine = dmg.engine ?? 1;   // 0..1 engine component health
   let speed = def.speed * speedMul(def) * (1 + u('engine') * 0.6);
-  speed *= 0.45 + 0.55 * hpFrac;                // damage-dependent speed reduction
+  speed *= 0.75 + 0.25 * hpFrac;                // damage-dependent speed reduction (mild: crippled ships still move)
   const engineFail = engine <= 0;
-  if (engineFail) speed *= 0.12; else speed *= 0.6 + 0.4 * engine;
+  if (engineFail) speed *= 0.3; else speed *= 0.8 + 0.2 * engine;
   return {
     maxSpeed: speed,
-    accel: def.accel * speedMul(def) * (1 + u('engine')) * (engineFail ? 0.3 : 1),
+    accel: def.accel * speedMul(def) * (def.len > 250 ? 2.6 : def.len > 120 ? 1.9 : 1.3) * (1 + u('engine')) * (engineFail ? 0.4 : 1),
     turn: def.turn * turnMul(def),
     maxHp: def.hp * (1 + u('armor') * 0.8),
     armor: def.armor * (1 + u('armor')),

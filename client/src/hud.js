@@ -88,7 +88,7 @@ export class Hud {
     const tg = this.q('#h-target'); if (lockT) { tg.classList.remove('hidden'); const d = DEF_BY_ID[lockT.k]; tg.innerHTML = `<b class="tr">◎ LOCKED</b> ${lockT.n || 'Unknown'}<br><span class="dim sm">${d ? (CATEGORIES[d.cat] || '') : ''} · ${lockT.d} m</span><div class="bar r" style="margin-top:3px"><i style="width:${lockT.hp * 100}%"></i></div>`; } else tg.classList.add('hidden');
     this.q('#h-cross').classList.toggle('lock', !!lockT);
     // mission
-    const mm = this.q('#h-mission'); if (mission) { mm.classList.remove('hidden'); const md = MISSION_BY_ID[mission.id], kd = MISSION_KINDS[md?.kind] || {};
+    const mm = this.q('#h-mission'); document.body.classList.toggle('has-mission', !!mission); if (mission) { mm.classList.remove('hidden'); const md = MISSION_BY_ID[mission.id], kd = MISSION_KINDS[md?.kind] || {};
       const wp0 = mission.wps.find((w) => !w[2]); let dir = '';
       if (wp0) { const dx = wp0[0] - you.x, dz = wp0[1] - you.z, dist = Math.hypot(dx, dz); const brg = (Math.atan2(dx, -dz) * 180 / Math.PI + 360) % 360; let rel = ((brg - hdgDeg + 540) % 360) - 180; const side = Math.abs(rel) < 12 ? 'straight ahead' : rel > 0 ? `turn right ${Math.round(Math.abs(rel))}°` : `turn left ${Math.round(Math.abs(rel))}°`;
         dir = `<div class="mgo">➤ <b>${dist >= 1000 ? (dist / 1000).toFixed(1) + ' km' : Math.round(dist) + ' m'}</b> · ${side}</div>`; }

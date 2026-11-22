@@ -5,7 +5,7 @@ const KEY = 'wc_touch_layout_v3'; const OPK = 'wc_touch_op', MODEK = 'wc_touchmo
 export const DEFAULT_LAYOUT = {
   joy: { x: 3, y: 56, s: 1 },
   fire: { x: 86, y: 70, s: 1.3 }, fire2: { x: 24, y: 46, s: 1.0, off: true }, scope: { x: 68, y: 62, s: 0.85 }, boost: { x: 76, y: 84, s: 0.85 }, brake: { x: 66, y: 84, s: 0.8 },
-  lock: { x: 91, y: 44, s: 0.85 }, weap: { x: 91, y: 28, s: 0.8 }, sonar: { x: 88, y: 10, s: 0.75 },
+  cruise: { x: 79, y: 54, s: 0.85 }, lock: { x: 91, y: 44, s: 0.85 }, weap: { x: 91, y: 28, s: 0.8 }, sonar: { x: 88, y: 10, s: 0.75 },
   dive: { x: 23, y: 58, s: 0.8 }, rise: { x: 23, y: 44, s: 0.8 },
   menu: { x: 1, y: 2, s: 0.7 }, map: { x: 10, y: 2, s: 0.7 }, cam: { x: 19, y: 2, s: 0.7 }, ptt: { x: 28, y: 2, s: 0.75 }, horn: { x: 27, y: 86, s: 0.7 },
   w1: { x: 36, y: 86, s: 0.7 }, w2: { x: 43, y: 86, s: 0.7 }, w3: { x: 50, y: 86, s: 0.7 }, w4: { x: 57, y: 86, s: 0.7 },
@@ -13,22 +13,23 @@ export const DEFAULT_LAYOUT = {
   chat: { x: 37, y: 2, s: 0.7, off: true }, prev: { x: 91, y: 18, s: 0.7, off: true }, zoomIn: { x: 46, y: 2, s: 0.7, off: true }, zoomOut: { x: 55, y: 2, s: 0.7, off: true }, hud: { x: 64, y: 2, s: 0.7, off: true }, fps: { x: 73, y: 2, s: 0.7, off: true },
 };
 const EXTRA_ACT = { chat: 'chat', prev: 'weapPrev', zoomIn: 'zoomIn', zoomOut: 'zoomOut', hud: 'hudToggle', fps: 'fps' };
-const LABEL = { fire: '🔥', fire2: '🔥', boost: '⚡', brake: '■', lock: '◎', weap: '⇄', sonar: '((•))', scope: '🔭', dive: '▼', rise: '▲', ptt: '🎤', horn: '📯', menu: '☰', map: '🗺', cam: '👁', w1: '1', w2: '2', w3: '3', w4: '4', chat: '💬', prev: '⇇', zoomIn: '＋', zoomOut: '－', hud: '🖥', fps: 'FPS' };
-const NAMES = { joy: 'Joystick', fire: 'Fire', fire2: 'Fire (left)', scope: 'Scope / zoom', boost: 'Boost', brake: 'Brake / drift', lock: 'Lock target', weap: 'Next weapon', sonar: 'Sonar', dive: 'Dive', rise: 'Surface', menu: 'Menu', map: 'Map', cam: 'Camera', ptt: 'Voice', horn: 'Ship horn', w1: 'Weapon 1', w2: 'Weapon 2', w3: 'Weapon 3', w4: 'Weapon 4', chat: 'Chat', prev: 'Previous weapon', zoomIn: 'Zoom in', zoomOut: 'Zoom out', hud: 'Hide / show HUD', fps: 'FPS counter' };
+const LABEL = { cruise: '⏩', fire: '🔥', fire2: '🔥', boost: '⚡', brake: '■', lock: '◎', weap: '⇄', sonar: '((•))', scope: '🔭', dive: '▼', rise: '▲', ptt: '🎤', horn: '📯', menu: '☰', map: '🗺', cam: '👁', w1: '1', w2: '2', w3: '3', w4: '4', chat: '💬', prev: '⇇', zoomIn: '＋', zoomOut: '－', hud: '🖥', fps: 'FPS' };
+const NAMES = { cruise: 'Auto speed (cruise)', joy: 'Joystick', fire: 'Fire', fire2: 'Fire (left)', scope: 'Scope / zoom', boost: 'Boost', brake: 'Brake / drift', lock: 'Lock target', weap: 'Next weapon', sonar: 'Sonar', dive: 'Dive', rise: 'Surface', menu: 'Menu', map: 'Map', cam: 'Camera', ptt: 'Voice', horn: 'Ship horn', w1: 'Weapon 1', w2: 'Weapon 2', w3: 'Weapon 3', w4: 'Weapon 4', chat: 'Chat', prev: 'Previous weapon', zoomIn: 'Zoom in', zoomOut: 'Zoom out', hud: 'Hide / show HUD', fps: 'FPS counter' };
 export const BUTTON_NAMES = NAMES;
 export const touchCapable = () => { const m = localStorage.getItem('wc_touchmode') || 'auto'; return m === 'on' || (m !== 'off' && (matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints > 0 || 'ontouchstart' in window)); };
 
 export class Controls {
   constructor(canvas, hooks) {
     this.cv = canvas; this.h = hooks; // hooks: onAction(name), isPlaying(), isChatOpen()
-    this.s = { thr: 0, rud: 0, boost: false, brake: false, dive: 0, fire: false, yawRel: 0, pitch: 0.2, sens: 1, invertY: false, lookT: 0 };
+    this.s = { cruise: false, thr: 0, rud: 0, boost: false, brake: false, dive: 0, fire: false, yawRel: 0, pitch: 0.2, sens: 1, invertY: false, lookT: 0 };
     this.keys = new Set(); this.locked = false; this.touchOn = touchCapable(); document.body.classList.toggle('touch', this.touchOn); this.opacity = +(localStorage.getItem(OPK) || 0.85); this.layout = this.loadLayout(); this.gpPrev = {}; this.editing = false;
     this.bind();
   }
   loadLayout() { try { const sv = JSON.parse(localStorage.getItem(KEY) || '{}'); return Object.fromEntries(Object.entries(DEFAULT_LAYOUT).map(([k, v]) => [k, { ...v, ...(sv[k] || {}) }])); } catch { return Object.fromEntries(Object.entries(DEFAULT_LAYOUT).map(([k, v]) => [k, { ...v }])); } }
   saveLayout() { localStorage.setItem(KEY, JSON.stringify(this.layout)); }
   resetLayout() { this.layout = Object.fromEntries(Object.entries(DEFAULT_LAYOUT).map(([k, v]) => [k, { ...v }])); this.saveLayout(); this.buildTouch(); }
-  reset() { Object.assign(this.s, { thr: 0, rud: 0, boost: false, brake: false, dive: 0, fire: false, yawRel: 0, pitch: 0.2 }); this.keys.clear(); }
+  setCruise(on) { this.s.cruise = on == null ? !this.s.cruise : !!on; if (this.s.cruise) this.s.thr = 1; document.querySelectorAll('.tb[data-n=cruise]').forEach((b) => b.classList.toggle('on', this.s.cruise)); this.h.onAction?.(this.s.cruise ? 'cruiseOn' : 'cruiseOff'); }
+  reset() { this.setCruiseSilent?.(); Object.assign(this.s, { cruise: false, thr: 0, rud: 0, boost: false, brake: false, dive: 0, fire: false, yawRel: 0, pitch: 0.2 }); this.keys.clear(); }
 
   bind() {
     if (!this.touchOn) addEventListener('touchstart', () => { if (this.touchOn || localStorage.getItem(MODEK) === 'off') return; this.touchOn = true; document.body.classList.add('touch'); this.buildTouch(); this.showTouch(!!document.querySelector('#hud:not(.hidden)')); }, { once: true, passive: true });
@@ -39,7 +40,7 @@ export class Controls {
       if (e.code === 'Enter') e.preventDefault();
       if (e.repeat) return;
       this.keys.add(e.code);
-      const m = { KeyM: 'map', KeyT: 'lock', KeyR: 'sonar', KeyG: 'horn', KeyQ: 'weapPrev', KeyE: 'weapNext', Enter: 'chat', Escape: 'menu', KeyC: 'cam', KeyH: 'hudToggle', KeyF: 'fps', KeyV: 'pttDown', KeyL: 'lockNearest', KeyY: 'scope', Tab: 'scores' }[e.code];
+      const m = { KeyU: 'cruise', KeyM: 'map', KeyT: 'lock', KeyR: 'sonar', KeyG: 'horn', KeyQ: 'weapPrev', KeyE: 'weapNext', Enter: 'chat', Escape: 'menu', KeyC: 'cam', KeyH: 'hudToggle', KeyF: 'fps', KeyV: 'pttDown', KeyL: 'lockNearest', KeyY: 'scope', Tab: 'scores' }[e.code];
       if (m) { e.preventDefault(); act(m); }
       if (/^Digit[1-9]$/.test(e.code)) act('weap:' + (+e.code.slice(5) - 1));
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
@@ -79,7 +80,7 @@ export class Controls {
     const knob = joy.firstChild; let jid = null;
     const jmove = (t) => { const r = joy.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2; let dx = (t.clientX - cx) / (r.width / 2), dy = (t.clientY - cy) / (r.height / 2); const m = Math.hypot(dx, dy); if (m > 1) { dx /= m; dy /= m; }
       knob.style.left = (r.width / 2 + dx * r.width * 0.32 - 31 * this.layout.joy.s) + 'px'; knob.style.top = (r.height / 2 + dy * r.height * 0.32 - 31 * this.layout.joy.s) + 'px';
-      this.s.rud = Math.abs(dx) < 0.12 ? 0 : dx; if (Math.abs(dy) > 0.15) this.s.thr = clamp(-dy * 1.1, -0.4, 1); };
+      this.s.rud = Math.abs(dx) < 0.12 ? 0 : dx; if (Math.abs(dy) > 0.15) { if (this.s.cruise && dy > 0.6) this.setCruise(false); if (!this.s.cruise) this.s.thr = clamp(-dy * 1.1, -0.4, 1); } };
     joy.addEventListener('touchstart', (e) => { if (this.editing) return; e.preventDefault(); const t = e.changedTouches[0]; jid = t.identifier; jmove(t); }, { passive: false });
     joy.addEventListener('touchmove', (e) => { e.preventDefault(); for (const t of e.changedTouches) if (t.identifier === jid) jmove(t); }, { passive: false });
     const jend = (e) => { for (const t of e.changedTouches) if (t.identifier === jid) { jid = null; this.s.rud = 0; knob.style.left = knob.style.top = ''; } };
@@ -93,6 +94,7 @@ export class Controls {
     mkBtn('fire', () => (this.s.fire = true), () => (this.s.fire = false));
     mkBtn('boost', () => (this.s.boost = true), () => (this.s.boost = false));
     mkBtn('brake', () => { this.s.brake = true; this.s.thr = 0; }, () => (this.s.brake = false));
+    mkBtn('cruise', () => this.setCruise());
     mkBtn('lock', () => this.h.onAction('lockNearest'));
     mkBtn('scope', () => this.h.onAction('scope'));
     mkBtn('weap', () => this.h.onAction('weapNext'));
@@ -158,16 +160,17 @@ export class Controls {
       const kb = this.touchOnly ? 0 : 1;
       if (kb) {
         if (k.has('KeyW') || k.has('ArrowUp')) s.thr = Math.min(1, s.thr + dt * 0.9);
-        if (k.has('KeyS') || k.has('ArrowDown')) s.thr = Math.max(-0.4, s.thr - dt * 0.9);
+        if (k.has('KeyS') || k.has('ArrowDown')) { if (s.cruise) this.setCruise(false); s.thr = Math.max(-0.4, s.thr - dt * 0.9); }
         const r = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0); s.rud += (r - s.rud) * Math.min(1, dt * 7);
         s.boost = k.has('ShiftLeft') || k.has('ShiftRight'); s.brake = k.has('Space') || k.has('KeyX');
-        if (s.brake) s.thr = Math.max(0, s.thr - dt * 2.5);
+        if (s.brake) { if (s.cruise) this.setCruise(false); s.thr = Math.max(0, s.thr - dt * 2.5); }
         if (k.has('KeyZ')) s.dive = clamp(s.dive + dt * 0.35, 0, 1); if (k.has('KeyB')) s.dive = clamp(s.dive - dt * 0.35, 0, 1);
         if (k.has('KeyJ')) { s.yawRel -= dt * 1.4; s.lookT = 0; } if (k.has('KeyK')) { s.yawRel += dt * 1.4; s.lookT = 0; }
       }
     }
     if (gpEnabled) this.pollGamepad(dt);
     // camera drifts back behind the ship when untouched (touch/gamepad only)
+    if (s.cruise) s.thr = 1;   // auto speed: the ship keeps full ahead without any input
     if ((this.touchOn || this.gpActive) && s.lookT > 3 && !this.locked) { s.yawRel *= 1 - Math.min(1, dt * 1.2); s.pitch += (0.2 - s.pitch) * Math.min(1, dt); }
     s.yawRel = Math.atan2(Math.sin(s.yawRel), Math.cos(s.yawRel));
   }

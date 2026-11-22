@@ -45,6 +45,9 @@ function onAction(a) {
   if (!inBattle) return; const g = game;
   if (a.startsWith('weap:')) return g.pickWeapon(+a.slice(5));
   switch (a) {
+    case 'cruise': return controls.setCruise();
+    case 'cruiseOn': return ui.toast('⏩ AUTO SPEED ON — ship holds full ahead (brake or S to stop)', 'gold');
+    case 'cruiseOff': return ui.toast('⏹ Auto speed off');
     case 'map': return g.map.open ? g.closeMap() : g.openMap();
     case 'scope': return g.markers.cycleScope();
     case 'lock': case 'lockNearest': return g.lockNearest();

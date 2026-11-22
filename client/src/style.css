@@ -256,3 +256,16 @@ body.cine::before,body.cine::after{height:9vh}
 #menu{padding-top:calc(var(--safe-t) + 26px)}
 @media(max-width:520px){.hero{grid-template-columns:1fr}.hero button{width:100%}}
 #menu .cur{flex-wrap:wrap;max-width:100%}
+
+#h-hitmark{position:fixed;left:50%;top:46%;width:0;height:0;pointer-events:none;z-index:55;opacity:0}
+#h-hitmark i{position:absolute;left:-17px;top:-17px;width:34px;height:34px;background:linear-gradient(45deg,transparent 45%,#fff 45%,#fff 55%,transparent 55%),linear-gradient(-45deg,transparent 45%,#fff 45%,#fff 55%,transparent 55%);filter:drop-shadow(0 0 4px #000)}
+#h-hitmark b{position:absolute;left:14px;top:-34px;font:900 20px Rajdhani,system-ui,sans-serif;color:#fff;text-shadow:0 0 6px #000,0 0 3px #000;white-space:nowrap}
+#h-hitmark.on{animation:hm .55s ease-out forwards}
+#h-hitmark.big i{filter:drop-shadow(0 0 6px #ff9a2a)}#h-hitmark.big b{color:#ffb347;font-size:26px}
+#h-hitmark.crit i{filter:drop-shadow(0 0 8px #f33)}#h-hitmark.crit b{color:#ff5a4a;font-size:30px}
+@keyframes hm{0%{opacity:1;transform:scale(1.5)}20%{transform:scale(1)}100%{opacity:0;transform:translateY(-34px)}}
+.tb.on{background:rgba(47,212,122,.55)!important;box-shadow:0 0 14px #2fd47a}
+
+/* mission panel sits below the touch buttons; ship status moves under it (they overlapped in-game) */
+body.touch #h-mission{top:calc(var(--safe-t,0px) + 54px);left:calc(var(--safe-l,0px) + 8px);transform:scale(.85);transform-origin:left top;max-width:300px}
+body.touch.has-mission #h-status{top:calc(var(--safe-t,0px) + 190px)!important}

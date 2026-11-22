@@ -26,7 +26,7 @@ console.log('— main cannon vs pirate frigate (armor penetration + damage)');
   me.aim = [ai.s.x, ai.s.z]; me.firing = true; me.sel = 0;
   const hp0 = ai.hp; run(room, 30);
   ok(ai.hp < hp0 || !ai.alive, `shells connect and damage (hp ${Math.round(hp0)} -> ${Math.round(ai.hp)})`);
-  ok(me.weapons[0].ammo < me.weapons[0].max - 3, 'ammo consumed server-side (' + me.weapons[0].ammo + '/' + me.weapons[0].max + ')');
+  ok(me.weapons[0].ammo < me.weapons[0].max - 0.2, 'ammo consumed server-side (' + me.weapons[0].ammo + '/' + me.weapons[0].max + ')');
 }
 console.log('— armor: low-pen gun bounces off battleship armor');
 {

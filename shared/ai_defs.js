@@ -51,5 +51,6 @@ export const AI_DEFS = {
 };
 import { SIZE_MUL } from './data.js';
 for (const d of Object.values(AI_DEFS)) { d.len = Math.round(d.len * SIZE_MUL); d.beam = +(d.beam * SIZE_MUL).toFixed(1); d.height = Math.round(d.height * SIZE_MUL); }
+for (const d of Object.values(AI_DEFS)) if (d.monster) { d.hp = Math.round(d.hp * 0.3); d.armor = Math.round(d.armor * 0.35); } // monsters are tough but killable
 export const DEF_BY_ID = { ...SHIP_BY_ID, ...AI_DEFS };
 export const ALL_PLAYER_SHIPS = SHIPS;

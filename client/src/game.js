@@ -161,9 +161,12 @@ export class Game {
         this.flashAt(ev.x, ev.y + 3, ev.z, big ? 900 : 260);
         if (w.kind === 'gun') fx.muzzle(ev.x, ev.y, ev.z, dx, dz, big); else if (w.kind === 'missile') { fx.missileLaunch(ev.x, ev.y + 4, ev.z, ev.hd, ev.w === 'cruise' ? 1.5 : 1); this.flashAt(ev.x, ev.y + 6, ev.z, 2600); if (me && ev.id === me.id) fx.shake = Math.max(fx.shake, 0.3); }
         Audio.sfx(w.sfx, { x: ev.x, y: ev.y, z: ev.z }, 1); const E = this.ents.get(ev.id); if (w.monster && E && this.t - (E.roarT || -9) > 5 && dist(ev.x, ev.z) < 4500) { E.roarT = this.t; Audio.roar({ x: ev.x, y: 8, z: ev.z }, 1); fx.splash(ev.x, ev.z, 2.2); } if (E) { E.aimUntil = this.t + 3; E.aimDir = ev.hd; } if (me && ev.id === me.id) fx.shake = Math.max(fx.shake, ev.w === 'cannon_main' ? 0.5 : 0.12); break; }
-      case 'ex': { const size = clamp(ev.r / 11, 0.5, 4); this.flashAt(ev.x, ev.y + 4, ev.z, 1500 * size); fx.explosion(ev.x, ev.y, ev.z, size, !!ev.air); if (ev.w) fx.splash(ev.x, ev.z, size); Audio.sfx('expl', { x: ev.x, y: ev.y, z: ev.z }, size, dist(ev.x, ev.z)); break; }
+      case 'ex': { const size = clamp(ev.r / 11, 0.5, 4); this.flashAt(ev.x, ev.y + 4, ev.z, 1500 * size); fx.explosion(ev.x, ev.y, ev.z, size, !!ev.air);
+        if (ev.r >= 22) { // missile / torpedo / aircraft class: second fireball, shockwave, debris, fire and camera shake so the hit is felt
+          setTimeout(() => { fx.explosion(ev.x + fx.rnd(6), ev.y + 4, ev.z + fx.rnd(6), size * 0.8, !!ev.air); }, 90); fx.addRing(ev.x, ev.z, 4 * size, 90 * size, 1.1, 0xffe2b0); fx.debris(ev.x, ev.y + 3, ev.z, 14, size * 0.7); fx.fire(ev.x, ev.y + 2, ev.z, size); fx.shakeAt(ev.x, ev.y, ev.z, size);
+          const m0 = this.me; if (m0?.S && dist(ev.x, ev.z) < 900) fx.shake = Math.max(fx.shake || 0, Math.min(1, size * 0.25)); if (ev.w) { fx.splash(ev.x, ev.z, size * 1.6); fx.addRing(ev.x, ev.z, 3 * size, 60 * size, 1.6, 0xcfe9ff); } } if (ev.w) fx.splash(ev.x, ev.z, size); Audio.sfx('expl', { x: ev.x, y: ev.y, z: ev.z }, size, dist(ev.x, ev.z)); break; }
       case 'sp': fx.splash(ev.x, ev.z, ev.s === 2 ? 2.2 : 1); Audio.sfx('splash', { x: ev.x, y: 0, z: ev.z }, ev.s === 2 ? 1.6 : 0.8); break;
-      case 'hit': { if (me && ev.a === me.id) this.combatT = this.t; const hk = clamp(ev.d / 120, 0.4, 3); for (let i = 0; i < Math.round(5 * hk); i++) fx.nrm.add(ev.x + fx.rnd(1.5), ev.y, ev.z + fx.rnd(1.5), fx.rnd(5), 3 + Math.random() * 7, fx.rnd(5), 1.4 + Math.random(), 1.6 * hk, 7 * hk, [0.25, 0.23, 0.2, 0.7], [0.08, 0.08, 0.08, 0], -0.5, 0.5); this.flashAt(ev.x, ev.y + 3, ev.z, 600 * hk); if (hk > 1.6) fx.debris(ev.x, ev.y, ev.z, 6, hk * 0.5);
+      case 'hit': { if (me && ev.a === me.id) { this.combatT = this.t; this.showHit(ev.d, ev.c); } const hk = clamp(ev.d / 120, 0.4, 3); for (let i = 0; i < Math.round(5 * hk); i++) fx.nrm.add(ev.x + fx.rnd(1.5), ev.y, ev.z + fx.rnd(1.5), fx.rnd(5), 3 + Math.random() * 7, fx.rnd(5), 1.4 + Math.random(), 1.6 * hk, 7 * hk, [0.25, 0.23, 0.2, 0.7], [0.08, 0.08, 0.08, 0], -0.5, 0.5); this.flashAt(ev.x, ev.y + 3, ev.z, 600 * hk); if (hk > 1.6) fx.debris(ev.x, ev.y, ev.z, 6, hk * 0.5);
         for (let i = 0; i < 6; i++) fx.add.add(ev.x, ev.y, ev.z, fx.rnd(14), Math.random() * 14, fx.rnd(14), 0.35, 1.0, 0.2, [1, 0.9, 0.5, 1], [1, 0.4, 0, 0], 20, 0.3); Audio.sfx('hit', { x: ev.x, y: ev.y, z: ev.z }, 1);
         if (me && ev.a === me.id) this.myHit.set(ev.t, this.t);
         if (me && ev.t === me.id) { if (me.you && ev.d >= me.you.mhp * 0.3) this.slowMo(1.0, 0.3); this.onHitMe(ev, me); this.dmgFlash = Math.min(1, 0.3 + ev.d / 400); fx.shake = Math.max(fx.shake, Math.min(1, ev.d / 300)); }
@@ -194,10 +197,26 @@ export class Game {
   weaponsManual() { const me = this.me; if (!me) return []; const out = []; (me.you?.wp || me.def.loadout || []).forEach((w, i) => { const id = w.id || w[0]; if (!WEAPONS[id]?.auto) out.push(i); }); return out; }
   cycleWeapon(d) { const l = this.weaponsManual(); if (!l.length) return; const i = Math.max(0, l.indexOf(this.sel)); this.sel = l[(i + d + l.length) % l.length]; Audio.sfx('ui'); }
   pickWeapon(n) { const l = this.weaponsManual(); if (l[n] !== undefined) { this.sel = l[n]; Audio.sfx('ui'); } }
-  lockNearest() {
-    const me = this.me; if (!me?.S) return; const ray = this.aimRay(); let best = null, bs = 1e9;
-    for (const E of this.ents.values()) { if (!E.last || E.r === 'a' || E.dead || E.r === 's') continue; const dx = E.last.x - me.S.x, dz = E.last.z - me.S.z; const d = Math.hypot(dx, dz); if (d > 4600) continue; const ang = Math.abs(wrapAngle(Math.atan2(dx, -dz) - (me.S.hdg + this.controls.s.yawRel))); const sc = ang * 1200 + d * 0.3; if (sc < bs) { bs = sc; best = E; } }
-    if (me.you?.lock && (!best || best.id === me.you.lock)) { send({ t: 'lockReq', id: 0 }); Audio.sfx('ui'); return; }
+  showHit(d, crit) { // crosshair hit marker + floating damage number for the player's own hits
+    let el = this._hm; if (!el) { el = this._hm = document.createElement('div'); el.id = 'h-hitmark'; el.innerHTML = '<i></i><b></b>'; document.body.appendChild(el); }
+    el.className = ''; void el.offsetWidth; el.lastChild.textContent = (crit ? '💥 ' : '') + Math.round(d); el.className = 'on' + (crit ? ' crit' : d > 300 ? ' big' : ''); Audio.sfx('hit', null, clamp(d / 200, 0.4, 2), 0);
+  }
+  lockNearest() { // lock the hostile nearest the CROSSHAIR (not the bow); pressing again cycles to the next one, then releases
+    const me = this.me; if (!me?.S) return; const cam = this.camera, dir = cam.getWorldDirection(tmpV2), cur = me.you?.lock || 0; let best = null, bs = 1e9;
+    for (const E of this.ents.values()) {
+      if (!E.last || E.r === 'a' || E.dead || E.r === 's' || E.id === cur) continue; const x = E.x ?? E.last.x, z = E.z ?? E.last.z, dx = x - me.S.x, dz = z - me.S.z, d = Math.hypot(dx, dz); if (d > 5000) continue;
+      const cx = x - cam.position.x, cy = (E.def?.height || 8) * 0.35 - cam.position.y, cz = z - cam.position.z, cl = Math.hypot(cx, cy, cz) || 1, ang = Math.acos(Math.max(-1, Math.min(1, (cx * dir.x + cy * dir.y + cz * dir.z) / cl)));
+      const sc = ang * 1500 + d * 0.25 - (E.def?.monster ? 400 : 0) - (E.r === 'e' ? 250 : 0); if (sc < bs) { bs = sc; best = E; } }
+    if (best) { send({ t: 'lockReq', id: best.id }); Audio.sfx('lock'); this.autoLockT = this.t + 4; return; }
+    if (cur) { send({ t: 'lockReq', id: 0 }); Audio.sfx('ui'); this.autoLockT = this.t + 6; } // nothing else to cycle to: release
+  }
+  autoLock() { // no lock yet? grab the hostile closest to the crosshair inside weapon range so missiles/torpedoes always have a target
+    const me = this.me; if (!me?.S || me.you?.lock || this.settings.autoLock === false || this.t < (this.autoLockT || 0) || me.you?.alive === false) return; this.autoLockT = this.t + 0.6;
+    const sel = me.you?.wp?.[this.sel], W = sel && WEAPONS[sel.id]; if (!W || W.auto || W.kind === 'depth' || W.kind === 'drone') return; const cam = this.camera, dir = cam.getWorldDirection(tmpV2); let best = null, bs = 1e9;
+    for (const E of this.ents.values()) {
+      if (!E.last || E.r !== 'e' || E.dead) continue; const x = E.x ?? E.last.x, z = E.z ?? E.last.z, d = Math.hypot(x - me.S.x, z - me.S.z); if (d > W.range * 0.95) continue;
+      const cx = x - cam.position.x, cy = (E.def?.height || 8) * 0.35 - cam.position.y, cz = z - cam.position.z, cl = Math.hypot(cx, cy, cz) || 1, ang = Math.acos(Math.max(-1, Math.min(1, (cx * dir.x + cy * dir.y + cz * dir.z) / cl)));
+      if (ang < 0.45 && ang < bs) { bs = ang; best = E; } }
     if (best) { send({ t: 'lockReq', id: best.id }); Audio.sfx('lock'); }
   }
   sonar() { send({ t: 'sonar' }); }
@@ -323,7 +342,7 @@ export class Game {
   }
   updateEnt(E, rt, dt, lw) {
     const b = E.buf; if (!b.length || !E.mesh) return; let a = b[0], c = b[b.length - 1]; let x, z, h, v, d;
-    if (rt >= c.t) { const e = Math.min(0.3, rt - c.t); h = c.h; v = c.v; x = c.x + Math.sin(c.h) * c.v * e; z = c.z - Math.cos(c.h) * c.v * e; d = c.d; }
+    if (rt >= c.t) { const e = Math.min(0.12, rt - c.t); h = c.h; v = c.v; x = c.x + Math.sin(c.h) * c.v * e; z = c.z - Math.cos(c.h) * c.v * e; d = c.d; }
     else { for (let i = b.length - 1; i > 0; i--) if (b[i - 1].t <= rt) { a = b[i - 1]; c = b[i]; break; } const k = clamp((rt - a.t) / Math.max(0.001, c.t - a.t), 0, 1); x = a.x + (c.x - a.x) * k; z = a.z + (c.z - a.z) * k; h = a.h + wrapAngle(c.h - a.h) * k; v = a.v + (c.v - a.v) * k; d = a.d + (c.d - a.d) * k; }
     E.x = x; E.z = z; E.h = h; E.v = v; E.d = d; const def = E.def;
     this.poseShip(E.mesh, def, x, z, h, d, dt, E.dead ? (E.sinkT = (E.sinkT || 0) + dt) : 0, false, E.hpf ?? 1);
@@ -380,10 +399,11 @@ export class Game {
     const fighting = this.t - (this.combatT ?? -99) < 9 || md < 2600;
     if (fighting) { this.fightT = this.t; Audio.stopTheme('sail', 1.2); Audio.startTheme('battle'); } else if (this.th_on !== false && this.t - (this.fightT ?? -99) > 7) Audio.stopTheme('battle', 3.5);
     if (!this.sailDone && S.spd > 3 && !fighting) { this.sailDone = true; Audio.startTheme('sail'); }
+    this.autoLock();
     { const ms = this.mission, w0 = ms?.wps?.find((w) => !w[2]); if (w0 && !(this.me?.alive === false)) { // always-on objective arrow + periodic voice-style callout
         const dd = Math.hypot(w0[0] - S.x, w0[1] - S.z); this.threat.pulse('mission', w0[0], w0[1], '◆ ' + (ms.title || 'OBJECTIVE').toUpperCase().slice(0, 16), 0.5, 'mission');
         if (this.t - (this._mgT ?? -99) > 25 && dd > 150) { this._mgT = this.t; const b = bearingOf(w0[0] - S.x, w0[1] - S.z); this.threat.say(`OBJECTIVE ${String(b).padStart(3, '0')}° ${compass(b)} · ${dd >= 1000 ? (dd / 1000).toFixed(1) + ' km' : Math.round(dd) + ' m'}`, 3); } } }
-    for (const M of mons) { const dd = Math.hypot(M.last.x - S.x, M.last.z - S.z); if (dd < 12000) this.threat.pulse('mon' + M.id, M.last.x, M.last.z, '☠ ' + String(M.n || M.def.name || 'MONSTER').toUpperCase().slice(0, 14), 0.5, 'boss'); }
+    for (const M of mons) { const dd = Math.hypot(M.last.x - S.x, M.last.z - S.z); if (dd < 12000) this.threat.pulse('a' + M.id, M.last.x, M.last.z, String(M.n || M.def.name || 'MONSTER').toUpperCase().slice(0, 12), 0.5, 'boss'); }
     for (const M of mons) { // first sight: roar; constant water streaming off its hide
       const mx = M.last.x, mz = M.last.z, d = Math.hypot(mx - cam.position.x, mz - cam.position.z); if (d > 3800) continue;
       if (!M.seen) { M.seen = true; Audio.roar({ x: mx, y: 8, z: mz }, 1); fx.splash(mx, mz, 3); }
@@ -432,7 +452,7 @@ export class Game {
       const dx = x - S.x, dz = z - S.z, dist = Math.hypot(dx, dz); if (dist < 20) continue;
       if (dist > W.range * 1.02) { const c2x = x - cam.position.x, c2y = (E.def?.height || 8) * 0.35 - cam.position.y, c2z = z - cam.position.z, c2l = Math.hypot(c2x, c2y, c2z) || 1; if (Math.acos(Math.max(-1, Math.min(1, (c2x * dir.x + c2y * dir.y + c2z * dir.z) / c2l))) < 0.09) this.oor = { dist, max: W.range, name: W.name }; continue; }
       const cx = x - cam.position.x, cy = (E.def?.height || 8) * 0.35 - cam.position.y, cz = z - cam.position.z, cl = Math.hypot(cx, cy, cz) || 1;
-      const ang = Math.acos(Math.max(-1, Math.min(1, (cx * dir.x + cy * dir.y + cz * dir.z) / cl))); const lim = E.id === lockId ? 0.35 : 0.09 + 0.0000; // ~5° of the crosshair, wider for a locked target
+      const ang = Math.acos(Math.max(-1, Math.min(1, (cx * dir.x + cy * dir.y + cz * dir.z) / cl))); const lim = E.id === lockId ? 0.7 : Math.max(0.07, 0.19 / Math.pow(this.scopeK || 1, 0.5)); // ~11° of the crosshair (narrower when zoomed), very wide for a locked target
       const sc = ang - (E.id === lockId ? 0.05 : 0); if (ang < lim && sc < bs) { bs = sc; best = { E, dist, x, z }; }
     }
     if (!best) return null; const { E, x, z } = best;

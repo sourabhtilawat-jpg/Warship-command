@@ -32,6 +32,8 @@ export class MissionManager {
     if (def.needsAlliance && !ship.ally) return { ok: false, err: 'Requires an alliance' };
     const m = { id: def.id, def, pid: c.p.id, t: 0, limit: def.time, status: 'active', progress: 0, total: 1, wps: [], ents: new Set(), data: {}, ally: def.needsAlliance ? ship.ally : 0, contrib: new Set([c.p.id]), msg: '' };
     this.active.set(c.p.id, m);
+    // mission = clean sea: clear every ambient hostile (pirates, enemy fleets, roaming raiders) before spawning the mission's own
+    for (const e of [...this.room.ships.values()]) if (e.kind === 'ai' && (e.team === 'pirate' || e.team === 'enemy') && !e.missionId && !e.def.monster) this.room.removeShip(e);
     this.setup(m, c);
     this.room.hub.send(c, { t: 'toast', msg: `Mission started: ${def.title}` });
     const ch = CAMPAIGN.chapters.find((x) => x.m === def.id); if (ch) this.room.hub.send(c, { t: 'toast', msg: '📖 ' + ch.story });
