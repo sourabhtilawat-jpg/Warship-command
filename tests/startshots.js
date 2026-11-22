@@ -1,0 +1,11 @@
+import { chromium } from 'playwright-core'; import http from 'node:http'; import fs from 'node:fs';
+const html = fs.readFileSync('client/dist-party/index.html'); http.createServer((q, r) => { r.setHeader('content-type', 'text/html'); r.end(html); }).listen(3195);
+const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const W = +process.argv[2] || 960, H = +process.argv[3] || 540, tag = process.argv[4] || 'a';
+const p = await (await b.newContext({ viewport: { width: W, height: H }, hasTouch: W < 600, isMobile: W < 600 })).newPage();
+await p.addInitScript(() => localStorage.setItem('wc_tut', '1'));
+await p.goto('http://localhost:3195/'); await p.waitForSelector('#pg-solo'); await new Promise((r) => setTimeout(r, 1500)); await p.screenshot({ path: `/tmp/s_${tag}_1.png` });
+await p.click('#pg-solo'); await p.waitForSelector('.tabs button[data-m=register]', { timeout: 30000 }); await new Promise((r) => setTimeout(r, 1500)); await p.screenshot({ path: `/tmp/s_${tag}_2.png` });
+await p.click('.tabs button[data-m=register]'); await p.fill('#au-u', 'Shotqa' + tag); await p.fill('#au-p', 'secret1'); await p.click('#au-go'); await p.waitForSelector('#dl-go', { timeout: 40000 }).then(() => p.click('#dl-go')).catch(() => {});
+await p.waitForSelector('#home-play', { timeout: 40000 }); await new Promise((r) => setTimeout(r, 2500)); await p.screenshot({ path: `/tmp/s_${tag}_3.png` });
+await b.close(); process.exit(0);

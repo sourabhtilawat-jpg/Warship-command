@@ -9,7 +9,7 @@ const URL_ = 'http://localhost:3199/?broker=127.0.0.1:9111';
 async function open(name) { const ctx = await browser.newContext({ viewport: { width: 640, height: 360 } }); const p = await ctx.newPage(); await ctx.addInitScript(() => localStorage.setItem('wc_tut', '1')); p.errs = []; p.on('pageerror', (e) => p.errs.push(e.message)); await p.goto(URL_); await p.waitForSelector('#pg-host', { timeout: 120000 }); return p; }
 async function register(p, name) { await p.click('.tabs button[data-m=register]'); await p.fill('#au-u', name); await p.fill('#au-p', 'secret1'); await p.click('#au-go'); await p.waitForSelector('#dl-go', { timeout: 20000 }); await p.click('#dl-go'); await p.waitForSelector('.modal', { state: 'detached' }); await p.waitForSelector('#home-play'); }
 try {
-  const H = await open('host'); await H.fill('#pg-dc', 'https://discord.gg/wctest'); await H.click('#pg-host'); await H.waitForSelector('#party-badge', { timeout: 30000 });
+  const H = await open('host'); await H.click('.gdc summary'); await H.fill('#pg-dc', 'https://discord.gg/wctest'); await H.click('#pg-host'); await H.waitForSelector('#party-badge', { timeout: 30000 });
   const code = (await H.textContent('#party-badge')).match(/CODE ([A-Z0-9]{5})/)?.[1]; ok(!!code, 'host got a room code: ' + code);
   await register(H, 'hosty'); ok(true, 'host registered an account against its in-browser database');
   const G = await open('guest'); await G.fill('#pg-code', code); await G.click('#pg-join'); await G.waitForSelector('#party-badge', { timeout: 30000 }); ok(true, 'guest joined by code over WebRTC');

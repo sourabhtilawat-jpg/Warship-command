@@ -64,14 +64,18 @@ export class UI {
   }
 
   // ================================================================ deploy
-  p_home(p) {
+  async p_home(p) {
     const m = this.me; const tiles = [['deploy', '⚓', 'Deploy', 'Pick spawn & mission'], ['yard', '🛠', 'Shipyard', 'Buy & upgrade ships'], ['missions', '🎯', 'Missions', '31 operations'], ['alliance', '🤝', 'Alliance', 'Fleets & wars'], ['board', '🏆', 'Leaderboard', 'Rankings & salvage'], ['profile', '👤', 'Profile', 'Stats & achievements'], ['settings', '⚙', 'Settings', 'Controls, sound, graphics']];
-    p.innerHTML = `<h2>WELCOME, ${esc(m.username).toUpperCase()}</h2><div class="hint">Choose what you want to do. Nothing starts until you press Deploy.</div>
-      <button class="pri" id="home-play" style="width:100%;font-size:22px;padding:16px;margin:12px 0">▶ PLAY</button>
+    const ms = (await this.run(api('/missions')))?.missions || []; const by = Object.fromEntries(ms.map((x) => [x.id, x])); const cdone = CAMPAIGN.chapters.filter((c) => by[c.m]?.completions > 0).length;
+    const nxt = CAMPAIGN.chapters.find((c) => !(by[c.m]?.completions > 0)), nm = nxt && by[nxt.m];
+    const hero = nm ? `<div class="hero"><div><small>📖 ${esc(CAMPAIGN.title)} · chapter ${cdone + 1} of ${CAMPAIGN.chapters.length}</small><b>${esc(nm.title)}</b><div class="sm dim">${esc(nxt.story.replace(/^[^:]*:\s*/, ''))}</div><div class="bar"><i style="width:${cdone / CAMPAIGN.chapters.length * 100}%"></i></div></div><button class="pri" id="home-camp" ${nm.locked ? 'disabled' : ''}>${nm.locked ? '🔒 LV ' + nm.minLevel : '▶ CONTINUE'}</button></div>` : `<div class="hero"><div><small>📖 ${esc(CAMPAIGN.title)}</small><b>Campaign complete — well done, Admiral</b></div></div>`;
+    p.innerHTML = `<h2>WELCOME, ${esc(m.username).toUpperCase()}</h2><div class="pstrip"><span>⭐ Level <b>${m.level}</b></span><span>🪙 <b>${fmt(m.gold)}</b></span><span>🔥 Login streak <b>${m.loginStreak || 0}</b></span><span>🎯 Missions cleared <b>${ms.filter((x) => x.completions > 0).length}</b>/${ms.length}</span></div>${hero}
+      <button class="pri" id="home-play" style="width:100%;font-size:22px;padding:16px;margin:4px 0 12px">▶ PLAY</button>
       <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px">${tiles.map(([k, i, t, d]) => `<button class="tile" data-go="${k}" style="text-align:left;cursor:pointer"><div style="font-size:22px">${i}</div><b>${t}</b><div class="hint sm">${d}</div></button>`).join('')}
       <button class="tile" id="home-tut" style="text-align:left;cursor:pointer"><div style="font-size:22px">❓</div><b>How to play</b><div class="hint sm">Replay the tutorial</div></button></div>
       <div class="tag" style="margin-top:12px;font-size:12px">Developed by Sourabh Tilawat</div>`;
     const go = (k) => { Audio.sfx('ui'); if (k === 'yard') this.showYard(); else this.showMenu(k); };
+    const hc = $('#home-camp', p); if (hc && nm) hc.onclick = () => this.c.deploy({ spawn: 'spawn', mission: nm.id, fleet: localStorage.getItem('wc_fleet') || '' });
     $('#home-play', p).onclick = () => go('deploy'); p.querySelectorAll('[data-go]').forEach((b) => (b.onclick = () => go(b.dataset.go)));
     $('#home-tut', p).onclick = () => { document.querySelectorAll('.modal').forEach((x) => x.remove()); Tutorial.show(); };
   }

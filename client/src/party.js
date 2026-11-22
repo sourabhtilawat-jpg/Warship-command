@@ -62,12 +62,13 @@ export function joinParty(code) {
 export function partyGate(toast) {
   return new Promise((resolve) => {
     const d = document.createElement('div'); d.className = 'screen';
-    d.innerHTML = `<div class="card" style="width:min(400px,92vw)"><div class="logo" style="font-size:26px;text-align:center">WARSHIP COMMAND</div><div class="tag" style="text-align:center;margin-bottom:14px">Play with friends — no server needed</div>
-      <button class="pri" id="pg-solo" style="width:100%;margin-bottom:6px">SINGLE PLAYER (offline)</button><div class="hint" style="margin:0 0 14px">Play alone against AI fleets, pirates and bosses. No internet needed.</div>
-      <button class="pri" id="pg-host" style="width:100%">HOST A GAME</button><div class="hint" style="margin:6px 0 14px">This device runs the match. Friends join with your 5-letter code. Keep this tab open.</div>
-      <input id="pg-dc" placeholder="Discord voice invite link (optional, host)" style="margin-bottom:8px;font-size:13px">
-      <input id="pg-code" placeholder="ROOM CODE" maxlength="5" style="text-transform:uppercase;text-align:center;letter-spacing:6px;font-size:20px;margin-bottom:8px"><button id="pg-join" style="width:100%">JOIN WITH CODE</button>
-      <div id="pg-e" class="tr sm" style="min-height:20px;margin-top:8px"></div></div>`;
+    d.innerHTML = `<div class="card gate"><div class="emblem">⚓</div><div class="logo">WARSHIP COMMAND</div><div class="tag gtag">Build your fleet · Rule the oceans</div>
+      <button class="pri big" id="pg-solo"><span>▶ SINGLE PLAYER</span><small>Offline · AI fleets, pirates, sea monsters</small></button>
+      <div class="gdiv"><i></i><span>PLAY WITH FRIENDS</span><i></i></div>
+      <div class="gcols"><div class="gcol"><button class="pri" id="pg-host">HOST A GAME</button><div class="hint">This device runs the match. Friends join with your 5-letter code. Keep this tab open.</div>
+        <details class="gdc"><summary>Discord voice link (optional)</summary><input id="pg-dc" type="text" placeholder="https://discord.gg/…"></details></div>
+        <div class="gcol"><input id="pg-code" type="text" placeholder="CODE" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false"><button id="pg-join">JOIN WITH CODE</button><div class="hint">Enter the code your host shares.</div></div></div>
+      <div id="pg-e" class="tr sm" style="min-height:20px;margin-top:6px"></div></div>`;
     document.getElementById('app')?.appendChild(d) || document.body.appendChild(d);
     const err = (m) => { d.querySelector('#pg-e').textContent = m; }; const busy = (b) => d.querySelectorAll('button').forEach((x) => (x.disabled = b));
     d.querySelector('#pg-solo').onclick = async () => { busy(true); err('Starting…'); try { await soloParty(); d.remove(); badge('SOLO', 'solo'); resolve(); } catch (e) { err(e.message); busy(false); } };
