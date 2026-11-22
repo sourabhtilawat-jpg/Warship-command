@@ -1,0 +1,21 @@
+// Screenshots of the new HUD presets, pause menu with Exit, and the hit-direction wedge on a phone-size screen.
+import { chromium } from 'playwright-core'; import http from 'node:http'; import fs from 'node:fs';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const html = fs.readFileSync('client/dist-party/index.html'); http.createServer((q, r) => { r.setHeader('content-type', 'text/html'); r.end(html); }).listen(3196);
+const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const ctx = await b.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }); const p = await ctx.newPage();
+await ctx.addInitScript(() => localStorage.setItem('wc_tut', '1'));
+await p.goto('http://localhost:3196/'); await p.waitForSelector('#pg-solo'); await p.click('#pg-solo'); await p.waitForSelector('.tabs button[data-m=register]', { timeout: 30000 });
+await p.click('.tabs button[data-m=register]'); await p.fill('#au-u', 'shotu' + (Date.now() % 9999)); await p.fill('#au-p', 'secret1'); await p.click('#au-go'); await p.waitForSelector('#dl-go', { timeout: 20000 });
+await p.click('#dl-go'); await p.waitForSelector('.modal', { state: 'detached' }); await p.waitForSelector('#home-play');
+await p.screenshot({ path: 'tests/shots/ui_home.png' });
+await p.locator('#home-play').click({ timeout: 30000 }); await p.click('#d-go');
+await p.waitForFunction(() => window.__wc?.game?.ready, null, { timeout: 60000 }); await sleep(3000);
+const act = (a) => p.evaluate((x) => window.__wc.controls.h.onAction(x), a);
+await p.screenshot({ path: 'tests/shots/ui_simple.png' });
+await act('hudPreset'); await sleep(800); await p.screenshot({ path: 'tests/shots/ui_standard.png' });
+await act('hudPreset'); await sleep(800); await p.screenshot({ path: 'tests/shots/ui_full.png' });
+await act('hudPreset'); await sleep(500); await act('cam'); await sleep(1200); await p.screenshot({ path: 'tests/shots/ui_tactical.png' });
+await p.evaluate(() => { const g = window.__wc.game; g.threat.flash(Math.PI * 0.8, 150); g.threat.flash(-0.5, 60); g.threat.say('HIT FROM 144° · RAIDER · 0.8 km', 3); }); await sleep(250); await p.screenshot({ path: 'tests/shots/ui_hit.png' });
+await act('menu'); await sleep(700); await p.screenshot({ path: 'tests/shots/ui_pause.png' });
+await b.close(); process.exit(0);

@@ -110,6 +110,7 @@ async function main() {
   game.onEvent = (e) => { if (e.k === 'ready') { deploying = false; ui.setLoading(false); Tutorial.maybeShow(); setTimeout(() => Callouts.say('welcome'), 1800); } else if (e.k === 'toast') ui.toast(e.msg, e.bad ? 'bad' : ''); else if (e.k === 'dead') fillSpawns(me?.level || 1); };
   const banner = (text, kind) => { let el = document.getElementById('h-banner'); if (!el) { el = document.createElement('div'); el.id = 'h-banner'; document.body.appendChild(el); } el.className = ''; void el.offsetWidth; el.textContent = text; el.className = 'on ' + kind; clearTimeout(el._t); el._t = setTimeout(() => { el.className = ''; }, 2200); };
   window.wcBanner = banner;
+  try { window.Capacitor?.Plugins?.App?.addListener('backButton', () => { if (document.querySelector('.modal')) document.querySelector('.modal').remove(); else ui.showPause(); }); } catch {} // Android back = pause menu (which has Exit)
   window.__wc = { game, ui, controls, Voice, Net, settings, api, Tutorial, Audio, Callouts }; // debugging / automated tests
   addEventListener('pointerdown', () => Audio.init(), { once: true }); addEventListener('keydown', () => Audio.init(), { once: true });
   // ---- network messages

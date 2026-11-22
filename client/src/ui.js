@@ -6,6 +6,8 @@ import { speedMul } from '../../shared/physics.js';
 import { Tutorial } from './tutorial.js';
 import { Voice } from './voice.js';
 import { HudCfg } from './hudcfg.js';
+// Exit the app: Android (Capacitor App plugin) -> closes the app; Electron/desktop -> closes the window; plain browser tab -> best effort.
+export function quitGame() { if (!confirm('Exit the game?')) return; try { const A = window.Capacitor?.Plugins?.App; if (A?.exitApp) return A.exitApp(); } catch {} window.close(); setTimeout(() => { document.body.innerHTML = '<div style="display:grid;place-items:center;height:100vh;color:#9bd;font:20px system-ui">You can close this tab now.</div>'; }, 400); }
 import { PRESETS } from './game.js';
 import { FLAGS } from './ships.js';
 
@@ -46,14 +48,14 @@ export class UI {
     const m = this.me; const pct = Math.round((m.lvInto / m.lvNeed) * 100);
     const el = document.createElement('div'); el.id = 'menu';
     el.innerHTML = `<div class="top"><div><div class="logo">WARSHIP COMMAND</div><div class="tag">${TAGLINE}</div></div>
-      <div class="cur"><span class="chip gold">🪙 ${fmt(m.gold)}</span><span class="chip tok">◈ ${fmt(m.tokens)}</span><span class="chip lv">LV ${m.level}<div class="xpbar"><i style="width:${pct}%"></i></div></span><span class="chip">${esc(m.username)}${m.alliance ? ' [' + esc(m.alliance.tag) + ']' : ''}</span><button class="sm" id="m-out">Logout</button></div></div>
+      <div class="cur"><span class="chip gold">🪙 ${fmt(m.gold)}</span><span class="chip tok">◈ ${fmt(m.tokens)}</span><span class="chip lv">LV ${m.level}<div class="xpbar"><i style="width:${pct}%"></i></div></span><span class="chip">${esc(m.username)}${m.alliance ? ' [' + esc(m.alliance.tag) + ']' : ''}</span><button class="sm" id="m-out">Logout</button><button class="dng" id="m-exit" title="Exit game">⏻ Exit</button></div></div>
       <div class="row" style="align-items:flex-start;flex:1;min-height:0"><div class="nav" id="nav"></div><div id="panel" class="card"></div></div>`;
     this.root.appendChild(el);
     if (discordUrl()) { const b = document.createElement('button'); b.className = 'sm'; b.textContent = '🎧 Discord voice'; b.title = 'Open the Discord voice channel'; b.onclick = () => openDiscord(); el.querySelector('.cur')?.appendChild(b); }
     const nav = [['home', '🏠 Home'], ['deploy', '⚓ Deploy'], ['yard', '🛠 Shipyard'], ['missions', '🎯 Missions'], ['alliance', '🤝 Alliance'], ['board', '🏆 Leaderboard'], ['profile', '👤 Profile'], ['settings', '⚙ Settings']];
     $('#nav').innerHTML = nav.map(([k, l]) => `<button data-p="${k}" class="${k === this.panel ? 'on' : ''}">${l}</button>`).join('');
     $('#nav').querySelectorAll('button').forEach((b) => (b.onclick = () => { Audio.sfx('ui'); if (b.dataset.p === 'yard') this.showYard(); else this.showMenu(b.dataset.p); }));
-    $('#m-out').onclick = () => this.c.onLogout();
+    $('#m-out').onclick = () => this.c.onLogout(); $('#m-exit').onclick = () => quitGame();
     await this['p_' + this.panel]?.($('#panel'));
     if (m.loginAvailable && !this.shownDaily) { this.shownDaily = true; this.dailyModal(); }
   }
@@ -257,8 +259,8 @@ export class UI {
   // ================================================================ in-battle pause
   showPause() {
     if (document.pointerLockElement) document.exitPointerLock();
-    const m = this.modal(`<h2 class="tg" style="margin:0 0 10px">PAUSED</h2><div class="hint">The battle keeps running — your ship is vulnerable outside safe harbours.</div><div class="row" style="margin:12px 0;flex-wrap:wrap"><button class="pri" id="pz-res">Resume</button><button id="pz-ctl">✎ Controls</button><button id="pz-set">Settings</button><button class="dng" id="pz-leave">Leave battle</button></div><div id="pz-body"></div>`, (mm) => {
-      $('#pz-res', mm).onclick = () => mm.remove(); $('#pz-leave', mm).onclick = () => { mm.remove(); this.c.leave(); };
+    const m = this.modal(`<h2 class="tg" style="margin:0 0 10px">PAUSED</h2><div class="hint">The battle keeps running — your ship is vulnerable outside safe harbours.</div><div class="row" style="margin:12px 0;flex-wrap:wrap"><button class="pri" id="pz-res">Resume</button><button id="pz-ctl">✎ Controls</button><button id="pz-set">Settings</button><button class="dng" id="pz-leave">Leave battle</button><button class="dng" id="pz-exit">⏻ Exit game</button></div><div id="pz-body"></div>`, (mm) => {
+      $('#pz-res', mm).onclick = () => mm.remove(); $('#pz-leave', mm).onclick = () => { mm.remove(); this.c.leave(); }; $('#pz-exit', mm).onclick = () => quitGame();
       $('#pz-ctl', mm).onclick = () => { mm.remove(); const c = this.c.controls; if (!c.touchEl) c.buildTouch(); if (!c.touchEl) return this.toast('Touch controls are off — enable them in Settings', 'bad'); c.onEditDone = () => c.showTouch(true); c.setEditing(true); };
       $('#pz-set', mm).onclick = () => { $('#pz-body', mm).innerHTML = this.settingsHtml(); this.bindSettings($('#pz-body', mm)); };
     }); m.dataset.sticky = ''; this.pauseEl = m; delete m.dataset.sticky;
