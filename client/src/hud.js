@@ -38,6 +38,16 @@ export const HUD_HTML = `
 </div>`;
 
 const REL = { e: '#ff4d4d', a: '#4aa3ff', u: '#ffd84a', s: '#ffffff' };
+// sea-monster marker: pulsing purple ring + skull-like core with tentacle ticks (always readable at a glance)
+function monsterIcon(g, x, y, r, t, label) {
+  const pu = 0.5 + 0.5 * Math.sin(t * 5); g.save(); g.translate(x, y); g.globalAlpha = 1;
+  g.strokeStyle = `rgba(190,90,255,${0.35 + 0.4 * pu})`; g.lineWidth = 2; g.beginPath(); g.arc(0, 0, r * (1.5 + 0.5 * pu), 0, 7); g.stroke();
+  g.strokeStyle = '#d9a6ff'; g.lineWidth = Math.max(1.5, r / 4); for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3 + t * 0.6; g.beginPath(); g.moveTo(Math.cos(a) * r * 0.8, Math.sin(a) * r * 0.8); g.quadraticCurveTo(Math.cos(a + 0.5) * r * 1.3, Math.sin(a + 0.5) * r * 1.3, Math.cos(a + 0.2) * r * 1.6, Math.sin(a + 0.2) * r * 1.6); g.stroke(); }
+  g.fillStyle = '#7a1fd1'; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill(); g.stroke();
+  g.fillStyle = '#fff'; g.fillRect(-r * 0.45, -r * 0.3, r * 0.3, r * 0.3); g.fillRect(r * 0.15, -r * 0.3, r * 0.3, r * 0.3); g.fillRect(-r * 0.25, r * 0.2, r * 0.5, r * 0.18);
+  if (label) { g.font = `bold ${Math.max(13, r * 1.1)}px Rajdhani,sans-serif`; g.textAlign = 'center'; g.fillStyle = '#ecc8ff'; g.strokeStyle = '#000'; g.lineWidth = 3; g.strokeText(label, 0, -r * 2.1); g.fillText(label, 0, -r * 2.1); }
+  g.restore();
+}
 const KIND_COL = { base: '#3d8f64', port: '#3a7ca5', shipyard: '#c9a227', mountain: '#7c7468', enemy: '#a33', restricted: '#c33', island: '#5b8a4a', oil: '#999', berg: '#e6f4ff', glacier: '#cfe6f5', wreck: '#8a6a4a' };
 const allianceHue = (id) => (id * 137) % 360;
 
@@ -130,12 +140,13 @@ export class Hud {
     g.font = '17px Rajdhani'; g.fillStyle = 'rgba(220,245,255,.85)'; g.textAlign = 'left'; g.fillText(`${(range / 1000).toFixed(1)} km`, 14, W - 14);
     for (const cr of S.crates || []) { const [rx, fy] = proj(cr.x, cr.z); const d = Math.hypot(rx, fy); let px = c + rx * k, py = c - fy * k; if (d * k > R - 10) { px = c + rx * k * (R - 10) / (d * k); py = c - fy * k * (R - 10) / (d * k); } g.fillStyle = cr.drop ? '#7dff9a' : '#ffc247'; g.strokeStyle = '#000'; g.lineWidth = 1.5; g.fillRect(px - 4, py - 4, 8, 8); g.strokeRect(px - 4, py - 4, 8, 8); }
     // contacts
-    for (const e of ents) { const [rx, fy] = proj(e.x, e.z); const d = Math.hypot(rx, fy); let px = c + rx * k, py = c - fy * k; const edge = d * k > R - 10; if (edge) { px = c + rx * k * (R - 10) / (d * k); py = c - fy * k * (R - 10) / (d * k); }
+    for (const e of ents) { if (e.mon) continue; const [rx, fy] = proj(e.x, e.z); const d = Math.hypot(rx, fy); let px = c + rx * k, py = c - fy * k; const edge = d * k > R - 10; if (edge) { px = c + rx * k * (R - 10) / (d * k); py = c - fy * k * (R - 10) / (d * k); }
       g.globalAlpha = e.a ? 0.35 : 1; g.fillStyle = REL[e.r] || '#ffd84a'; const sz = edge ? 5 : e.r === 'u' ? 7 : 9;
       g.strokeStyle = '#000'; g.lineWidth = 2;
       if (e.d > 4) { g.strokeRect(px - sz / 2, py - sz / 2, sz, sz); g.fillRect(px - sz / 2 + 1, py - sz / 2 + 1, sz - 2, sz - 2); } else { g.beginPath(); g.arc(px, py, sz / 2, 0, 7); g.stroke(); g.fill(); }
       if (e.r !== 'u' && !edge) { const eh = e.h - h; g.strokeStyle = g.fillStyle; g.lineWidth = 2.5; g.beginPath(); g.moveTo(px, py); g.lineTo(px + Math.sin(eh) * 15, py - Math.cos(eh) * 15); g.stroke(); }
       g.globalAlpha = 1; if (S.lockId === e.id) { g.strokeStyle = '#ff4d4d'; g.lineWidth = 3; g.strokeRect(px - 11, py - 11, 22, 22); } }
+    for (const e of ents) { if (!e.mon) continue; const [rx, fy] = proj(e.x, e.z); const d = Math.hypot(rx, fy); let px = rx * k, py = -fy * k; if (d * k > R - 14) { px *= (R - 14) / (d * k); py *= (R - 14) / (d * k); } monsterIcon(g, c + px, c + py, 11, t, (d * k > R - 14 ? '☠ ' : '') + (e.n ? String(e.n).toUpperCase().slice(0, 12) : 'MONSTER')); }
     if (mission) for (const w of mission.wps) { if (w[2]) continue; const [rx, fy] = proj(w[0], w[1]); let px = rx * k, py = -fy * k; const d = Math.hypot(px, py); if (d > R - 12) { px *= (R - 12) / d; py *= (R - 12) / d; } g.fillStyle = '#2fd47a'; g.strokeStyle = '#000'; g.lineWidth = 2; g.save(); g.translate(c + px, c + py); g.rotate(Math.PI / 4); g.fillRect(-7, -7, 14, 14); g.strokeRect(-7, -7, 14, 14); g.restore(); }
     for (const p of this.ping) { const age = (t - p.t); if (age > 3) continue; const [rx, fy] = proj(p.x, p.z); g.strokeStyle = `rgba(120,200,255,${1 - age / 3})`; g.lineWidth = 2; g.beginPath(); g.arc(c + rx * k, c - fy * k, age * 140 * k, 0, 7); g.stroke(); }
     if (def.sub && you.sonarRange) { g.strokeStyle = 'rgba(80,180,255,.55)'; g.setLineDash([6, 6]); g.beginPath(); g.arc(c, c, Math.min(R, you.sonarRange * k), 0, 7); g.stroke(); g.setLineDash([]); }
@@ -149,7 +160,8 @@ export class Hud {
     for (const r of REGIONS) { g.fillStyle = r.color + '33'; g.beginPath(); g.arc(X(r.x), Z(r.z), r.r * k, 0, 7); g.fill(); }
     for (const i of ISLANDS) { g.fillStyle = KIND_COL[i.kind] || '#5b8a4a'; g.beginPath(); g.arc(X(i.x), Z(i.z), Math.max(2, i.r * k), 0, 7); g.fill(); }
     g.strokeStyle = 'rgba(255,80,80,.7)'; g.setLineDash([4, 4]); g.beginPath(); g.arc(X(250), Z(-300), 1250 * k, 0, 7); g.stroke(); g.setLineDash([]);
-    for (const e of S.ents) { g.fillStyle = REL[e.r]; g.fillRect(X(e.x) - 2, Z(e.z) - 2, 4, 4); }
+    for (const e of S.ents) { if (e.mon) continue; g.fillStyle = REL[e.r]; g.fillRect(X(e.x) - 2, Z(e.z) - 2, 4, 4); }
+    for (const e of S.ents) if (e.mon) monsterIcon(g, X(e.x), Z(e.z), 7, performance.now() / 1000, '');
     g.save(); g.translate(X(S.you.x), Z(S.you.z)); g.rotate(S.you.h); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(0, -8); g.lineTo(5, 6); g.lineTo(-5, 6); g.fill(); g.restore();
     g.strokeStyle = '#1c4157'; g.lineWidth = 3; g.strokeRect(0, 0, W, W);
   }

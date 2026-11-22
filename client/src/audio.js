@@ -13,7 +13,7 @@ export const Audio = {
     const wake = () => { if (this.ctx && this.ctx.state !== 'running' && this.ctx.state !== 'closed') this.ctx.resume?.().catch?.(() => {}); };
     c.onstatechange = () => { this.lastState = c.state; wake(); };
     for (const ev of ['pointerdown', 'touchstart', 'keydown']) addEventListener(ev, wake, { passive: true });
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); }); this.wakeTimer = setInterval(wake, 1500);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); }); this.wakeTimer = setInterval(() => { wake(); const c2 = this.ctx; if (!c2 || c2.state !== 'running' || document.hidden) { this._ct = -1; return; } if (this._ct === c2.currentTime) { this._frozen = (this._frozen || 0) + 1; if (this._frozen >= 2) { this._frozen = 0; c2.suspend().then(() => c2.resume()).catch(() => {}); } } else this._frozen = 0; this._ct = c2.currentTime; }, 1500);
     this.master = c.createGain(); this.master.connect(c.destination);
     this.sfxG = c.createGain(); this.sfxG.connect(this.master);
     this.musG = c.createGain(); this.musG.connect(this.master); this.genG = c.createGain(); this.genG.connect(this.musG);   // genG = generative ambient music (ducked under the film themes)
@@ -39,7 +39,7 @@ export const Audio = {
     const m = SAMPLE_MAP[name], b = m && this.buf[m[0]]; if (!b) return false;
     const c = this.ctx, s = c.createBufferSource(), g = this.out(pos, m[1] * vol); s.buffer = b; s.playbackRate.value = rate || (0.94 + Math.random() * 0.12); s.connect(g); s.start(); return true;
   },
-  setVolumes(v) { if (v) Object.assign(this.vol, v); if (!this.ctx) return; this.master.gain.value = this.vol.master; this.sfxG.gain.value = this.vol.sfx; this.musG.gain.value = this.vol.music; },
+  setVolumes(v) { if (v) Object.assign(this.vol, v); this.refreshThemes?.(); if (!this.ctx) return; this.master.gain.value = this.vol.master; this.sfxG.gain.value = this.vol.sfx; this.musG.gain.value = this.vol.music; },
   src(type = 'white', loop = true) { const s = this.ctx.createBufferSource(); s.buffer = this.noise[type]; s.loop = loop; return s; },
   startAmbient() {
     const c = this.ctx; const mk = (type, ftype, f, q = 0.7) => { const s = this.src(type), fl = c.createBiquadFilter(), g = c.createGain(); fl.type = ftype; fl.frequency.value = f; fl.Q.value = q; g.gain.value = 0; s.connect(fl); fl.connect(g); g.connect(this.sfxG); s.start(); return { g, fl }; };
@@ -132,23 +132,27 @@ export const Audio = {
   },
   // ---- film themes: SAIL plays once when the ship leaves port, BATTLE loops while fighting (generative music ducks underneath)
   th: { sail: { url: SAIL, loop: false, vol: 0.85, fade: 2.5 }, battle: { url: BATTLE, loop: true, vol: 1.7, fade: 1.2 } },
-  // streamed through <audio> elements (no 50 MB of decoded PCM held in memory on phones)
+  // Themes are plain <audio> elements, deliberately NOT routed through the Web Audio graph: a recording from an Android phone went
+  // completely silent (digital zero, effects included) the moment the first theme ended, which points at MediaElementSource routing.
   themeEl(name) {
-    const T = this.th[name], c = this.ctx; if (T.el || !c) return T.el;
-    const el = document.createElement('audio'); el.src = T.url; el.loop = T.loop; el.preload = 'auto'; el.crossOrigin = 'anonymous'; T.g = c.createGain(); T.g.gain.value = 0.0001;
-    try { c.createMediaElementSource(el).connect(T.g); T.g.connect(this.musG); } catch (e) { T.failed = true; return null; }
+    const T = this.th[name]; if (T.el) return T.el;
+    const el = document.createElement('audio'); el.src = T.url; el.loop = T.loop; el.preload = 'auto'; el.volume = 0; el.setAttribute('playsinline', ''); T.vcur = 0;
     el.addEventListener('ended', () => { T.on = false; T.want = false; this.duck(); }); T.el = el; return el;
   },
+  themeVol(name) { return Math.min(1, this.th[name].vol * this.vol.music * this.vol.master * 0.85); },
+  themeRamp(name, to, secs, done) { // JS volume ramp (element.volume)
+    const T = this.th[name]; clearInterval(T.ramp); const from = T.vcur ?? 0, t0 = performance.now();
+    T.ramp = setInterval(() => { const k = Math.min(1, (performance.now() - t0) / (secs * 1000)); T.vcur = from + (to - from) * k; try { T.el.volume = Math.max(0, Math.min(1, T.vcur)); } catch (e) { /* ignore */ } if (k >= 1) { clearInterval(T.ramp); done && done(); } }, 60);
+  },
   startTheme(name) {
-    const T = this.th[name], c = this.ctx; if (!c || T.on || T.failed) return; T.want = true; const el = this.themeEl(name); if (!el) return;
-    clearTimeout(T.stopT); T.g.gain.cancelScheduledValues(c.currentTime); T.g.gain.setValueAtTime(Math.max(T.g.gain.value, 0.0001), c.currentTime); T.g.gain.linearRampToValueAtTime(T.vol, c.currentTime + T.fade);
-    if (!T.loop && el.ended) el.currentTime = 0; const pr = el.play(); if (pr && pr.catch) pr.catch(() => { T.on = false; }); T.on = true; this.duck();
+    const T = this.th[name]; if (T.on || T.failed) return; T.want = true; const el = this.themeEl(name); clearTimeout(T.stopT);
+    if (!T.loop && el.ended) el.currentTime = 0; const pr = el.play(); if (pr && pr.catch) pr.catch(() => { T.on = false; }); T.on = true; this.themeRamp(name, this.themeVol(name), T.fade); this.duck();
   },
   stopTheme(name, fade = 1.5) {
-    const T = this.th[name], c = this.ctx; T.want = false; if (!c || !T.on || !T.el) return; T.on = false; const g = T.g, el = T.el;
-    g.gain.cancelScheduledValues(c.currentTime); g.gain.setValueAtTime(Math.max(g.gain.value, 0.0001), c.currentTime); g.gain.linearRampToValueAtTime(0.0001, c.currentTime + fade);
-    T.stopT = setTimeout(() => { if (!T.on) { el.pause(); if (!T.loop) el.currentTime = 0; } this.duck(); }, fade * 1000 + 120);
+    const T = this.th[name]; T.want = false; if (!T.on || !T.el) return; T.on = false;
+    this.themeRamp(name, 0, fade, () => { if (!T.on) { T.el.pause(); if (!T.loop) T.el.currentTime = 0; } this.duck(); });
   },
+  refreshThemes() { for (const n of ['sail', 'battle']) { const T = this.th[n]; if (T.on && T.el) T.el.volume = this.themeVol(n); } },
   duck() { if (this.ctx) this.genG.gain.setTargetAtTime((this.th.sail.on || this.th.battle.on) ? 0.1 : 1, this.ctx.currentTime, 1.2); },
   // ---- synthesised crew reactions (formant voices, not recordings): panicked screams, rifle shots, monster roar
   scream(pos, n = 3, vol = 1) {

@@ -371,6 +371,10 @@ export class Game {
     const fighting = this.t - (this.combatT ?? -99) < 9 || md < 2600;
     if (fighting) { this.fightT = this.t; Audio.stopTheme('sail', 1.2); Audio.startTheme('battle'); } else if (this.th_on !== false && this.t - (this.fightT ?? -99) > 7) Audio.stopTheme('battle', 3.5);
     if (!this.sailDone && S.spd > 3 && !fighting) { this.sailDone = true; Audio.startTheme('sail'); }
+    { const ms = this.mission, w0 = ms?.wps?.find((w) => !w[2]); if (w0 && !(this.me?.alive === false)) { // always-on objective arrow + periodic voice-style callout
+        const dd = Math.hypot(w0[0] - S.x, w0[1] - S.z); this.threat.pulse('mission', w0[0], w0[1], '◆ ' + (ms.title || 'OBJECTIVE').toUpperCase().slice(0, 16), 0.5, 'mission');
+        if (this.t - (this._mgT ?? -99) > 25 && dd > 150) { this._mgT = this.t; const b = bearingOf(w0[0] - S.x, w0[1] - S.z); this.threat.say(`OBJECTIVE ${String(b).padStart(3, '0')}° ${compass(b)} · ${dd >= 1000 ? (dd / 1000).toFixed(1) + ' km' : Math.round(dd) + ' m'}`, 3); } } }
+    for (const M of mons) { const dd = Math.hypot(M.last.x - S.x, M.last.z - S.z); if (dd < 12000) this.threat.pulse('mon' + M.id, M.last.x, M.last.z, '☠ ' + String(M.n || M.def.name || 'MONSTER').toUpperCase().slice(0, 14), 0.5, 'boss'); }
     for (const M of mons) { // first sight: roar; constant water streaming off its hide
       const mx = M.last.x, mz = M.last.z, d = Math.hypot(mx - cam.position.x, mz - cam.position.z); if (d > 3800) continue;
       if (!M.seen) { M.seen = true; Audio.roar({ x: mx, y: 8, z: mz }, 1); fx.splash(mx, mz, 3); }
@@ -403,7 +407,7 @@ export class Game {
     for (let i = this.floaters.length - 1; i >= 0; i--) { const f = this.floaters[i]; f.t += dt; tmpV.set(f.x, f.y + f.t * 8, f.z).project(cam); if (f.t > 1.1 || tmpV.z > 1) { f.el.remove(); this.floaters.splice(i, 1); continue; } f.el.style.opacity = 1 - f.t / 1.1; f.el.style.transform = `translate(${(tmpV.x * 0.5 + 0.5) * W}px,${(-tmpV.y * 0.5 + 0.5) * H}px)`; }
   }
   hudState() {
-    const me = this.me, y = me.you, S = me.S; const ents = []; for (const E of this.ents.values()) if (E.last) ents.push({ id: E.id, x: E.x ?? E.last.x, z: E.z ?? E.last.z, h: E.h ?? E.last.h, r: E.r, a: E.dead ? 1 : 0, d: E.last.d });
+    const me = this.me, y = me.you, S = me.S; const ents = []; for (const E of this.ents.values()) if (E.last) ents.push({ id: E.id, x: E.x ?? E.last.x, z: E.z ?? E.last.z, h: E.h ?? E.last.h, r: E.r, a: E.dead ? 1 : 0, d: E.last.d, mon: E.def?.monster ? 1 : 0, n: E.n });
     const range = clamp(me.st.radar * (me.you?.cp?.radar > 0 ? 1 : 0.3), 600, 4000);
     return { you: { ...y, x: S.x, z: S.z, h: S.hdg, sonarRange: me.def.sonar || 0 }, def: me.def, ents, crates: this.crates.list, range, mission: this.mission, lockId: y.lock, lockT: y.lt || null, weaponsManual: this.weaponsManual(), sel: this.sel, thr: this.controls.s.thr, speedKn: Math.round(Math.abs(S.spd) * 1.944), hdgDeg: Math.round(((S.hdg * 180) / Math.PI + 360) % 360), alive: me.alive, alliance: this.alliance, fps: this.fps, ping: Net.ping, showFps: this.settings.showFps, terr: this.terr, allianceNames: this.allianceNames };
   }

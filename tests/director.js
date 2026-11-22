@@ -19,11 +19,11 @@ try {
     const fake = { id: 'fk1', last: { x: S.x + 520, z: S.z - 80, h: 0 }, r: 'e', def: { monster: 'monster_kraken', len: 95, height: 80 }, mesh: null };
     g.ents = new Map([...real, ['fk1', fake]]); let scream = 0, rifle = 0, roar = 0; const sc = A.scream, rf = A.rifle, ro = A.roar; A.scream = (...a) => { scream++; return sc.apply(A, a); }; A.rifle = (...a) => { rifle++; return rf.apply(A, a); }; A.roar = (...a) => { roar++; return ro.apply(A, a); };
     let tr = 0; for (let i = 0; i < 40; i++) { g.t += 0.1; g.director(0.1, g.me, S, g.camera); tr = Math.max(tr, g.tracers.filter((l) => l.visible).length); }
-    g.ents = real; return { scream, rifle, roar, tr, battle: A.th.battle.want, crew: !!g.me.mesh.parts.crew, crewN: g.me.mesh.parts.crew?.group.children.length };
+    const arrow = !!document.querySelector('.thr.boss'); g.ents = real; return { arrow, scream, rifle, roar, tr, battle: A.th.battle.want, crew: !!g.me.mesh.parts.crew, crewN: g.me.mesh.parts.crew?.group.children.length };
   });
   ok(r.battle, 'battle theme requested when a monster is within 2.6 km: ' + JSON.stringify(r));
-  ok(r.roar >= 1, 'monster roars when first seen'); ok(r.scream >= 1, 'crew screams as the monster closes in'); ok(r.crew && r.rifle >= 3 && r.tr > 0, `crew fire rifles at the monster (${r.rifle} shots, ${r.tr} tracers)`);
-  await sleep(1500); const dec = await p.evaluate(() => { const T = window.__wc.Audio.th; return { sail: T.sail.el?.readyState, battle: T.battle.el?.readyState, bd: T.battle.el?.duration, playing: !T.battle.el?.paused }; }); ok(dec.bd > 150 && dec.playing, 'battle music streams in the browser ' + JSON.stringify(dec)); await p.screenshot({ path: 'tests/shots/director.png', timeout: 120000 }).catch(() => {});
+  ok(r.arrow, 'monster shows as a purple edge arrow'); ok(r.roar >= 1, 'monster roars when first seen'); ok(r.scream >= 1, 'crew screams as the monster closes in'); ok(r.crew && r.rifle >= 3 && r.tr > 0, `crew fire rifles at the monster (${r.rifle} shots, ${r.tr} tracers)`);
+  await sleep(1500); const dec = await p.evaluate(() => { const T = window.__wc.Audio.th; return { sail: T.sail.el?.readyState, battle: T.battle.el?.readyState, bd: T.battle.el?.duration, playing: !T.battle.el?.paused, state: window.__wc.Audio.ctx.state }; }); ok(dec.bd > 150 && dec.playing, 'battle music streams in the browser ' + JSON.stringify(dec)); await p.screenshot({ path: 'tests/shots/director.png', timeout: 120000 }).catch(() => {});
   ok(!errs.length, 'no page / frame errors ' + JSON.stringify(errs.slice(0, 3)));
 } catch (e) { ok(false, 'exception: ' + e.message.slice(0, 300)); }
 console.log(`${pass} passed, ${fail} failed`); await b.close(); process.exit(fail ? 1 : 0);

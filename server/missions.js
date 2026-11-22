@@ -82,7 +82,8 @@ export class MissionManager {
         break;
       }
       case 'boss': {
-        const bd = d.boss || 'iron_colossus';
+        const bd = d.monster || d.boss || 'iron_colossus';
+        if (d.monster) { const old = [...R.ships.values()].find((x) => x.def.monster && x.alive); if (old) R.removeShip(old); R.monsterT = 1200; const mb = this.nearPlayerSpawn(s.x, s.z, 2600, 3400, bd, 'boss', m, { patrolR: 900, aiLevel: 0.85 }); if (mb) { m.data.bossId = mb.id; m.total = 1; m.wps = [{ x: mb.s.x, z: mb.s.z, r: 0, done: false, hint: true }]; R.hub.send(c, { t: 'toast', msg: `☠ ${mb.def.name} is ${Math.round(Math.hypot(mb.s.x - s.x, mb.s.z - s.z))} m away - follow the purple marker` }); break; } }
         let b = [...R.ships.values()].find((x) => x.team === 'boss' && x.alive && x.defId === bd);
         if (!b) b = bd === 'fog_wraith' ? R.spawnAI(bd, 'boss', ARCTIC_SPAWN.wraith[0], ARCTIC_SPAWN.wraith[1], { patrolR: 700, aiLevel: 0.9 }) : R.spawnAI(bd, 'boss', -2300, -2300, { patrolR: 500, aiLevel: 0.9 });
         if (bd === 'fog_wraith') { R.hazards.fogHold = Math.max(R.hazards.fogHold, d.time); R.hub.send(c, { t: 'toast', msg: '🌫 Fog is rolling in. The Wraith is hunting.' }); }
@@ -91,7 +92,7 @@ export class MissionManager {
       case 'salvage': m.total = 60; m.data.next = 20; m.wps = [{ x: ARCTIC_SPAWN.salvage.x, z: ARCTIC_SPAWN.salvage.z, r: ARCTIC_SPAWN.salvage.r, done: false }]; break;
       case 'survival': m.total = d.time; m.data.next = 5; m.data.wave = 0; break;
       case 'basedef': {
-        const f = ISLAND_BY_ID.fort; m.data.fort = f; m.total = 3; m.data.wave = 0; m.data.next = 8; m.data.out = 0; break;
+        const f = ISLAND_BY_ID.fort; m.data.fort = f; m.wps = [{ x: f.x, z: f.z, r: 0, done: false, hint: true }]; m.total = 3; m.data.wave = 0; m.data.next = 8; m.data.out = 0; break;
       }
       case 'convoy': {
         if (d.route === 'arctic') {
@@ -125,7 +126,7 @@ export class MissionManager {
       const k = m.def.kind;
       if (victim.mission === m || victim.missionId === m.id + ':' + m.pid) {
         const credited = attackerIds.some((id) => { const a = this.room.ships.get(id); return a && (a.pid === m.pid || (m.ally && a.ally === m.ally && a.pid)); });
-        if (['pirates', 'fleet', 'allianceop', 'subdetect'].includes(k) && credited) { m.progress++; if (m.def.kind === 'allianceop') for (const id of attackerIds) { const a = this.room.ships.get(id); if (a?.pid) m.contrib.add(a.pid); } }
+        if (['pirates', 'fleet', 'allianceop', 'subdetect'].includes(k) && credited) { m.progress++; { const cc = this.room.clients.get(m.pid); if (cc && m.progress < m.total) this.room.hub.send(cc, { t: 'toast', msg: `🎯 ${m.progress} / ${m.total} down - ${m.total - m.progress} to go` }); } if (m.def.kind === 'allianceop') for (const id of attackerIds) { const a = this.room.ships.get(id); if (a?.pid) m.contrib.add(a.pid); } }
         if (victim.team === 'convoy') this.checkConvoy(m);
       }
       if (k === 'boss' && victim.id === m.data.bossId) { m.progress = 1; for (const id of attackerIds) { const a = this.room.ships.get(id); if (a?.pid) m.contrib.add(a.pid); } }
@@ -214,7 +215,9 @@ export class MissionManager {
       const rewardTo = m.def.kind === 'allianceop' || m.def.kind === 'boss' ? [...m.contrib] : [m.pid];
       for (const pid of rewardTo) {
         const cc = this.room.clients.get(pid); if (!cc) continue;
-        this.room.hub.reward(cc, { gold: m.def.gold, tokens: m.def.tokens, xp: m.def.xp, reason: 'mission:' + m.id });
+        const fast = m.def.kind !== 'survival' && m.t < m.limit * 0.5, bonus = fast ? Math.round(m.def.gold * 0.25) : 0;
+        this.room.hub.reward(cc, { gold: m.def.gold + bonus, tokens: m.def.tokens, xp: m.def.xp, reason: 'mission:' + m.id });
+        if (bonus) this.room.hub.send(cc, { t: 'toast', msg: `⚡ Speed bonus +${bonus} gold` });
         DB.q.run('INSERT INTO mission_progress(player_id,mission_id,completions,last_ts) VALUES(?,?,1,?) ON CONFLICT(player_id,mission_id) DO UPDATE SET completions=completions+1,last_ts=?', pid, m.id, DB.nowSec(), DB.nowSec());
         this.room.hub.notifyAch(cc, track(pid, 'missions', 1)); track(pid, 'wins', 1);
       }

@@ -688,6 +688,8 @@ export class Room {
         if (Math.hypot(c.ship.s.x - c2.ship.s.x, c.ship.s.z - c2.ship.s.z) < 3500) m.set(c2.ship.id, 2);
         for (const [id, lv] of maps.get(c2)) if ((m.get(id) || 0) < lv) m.set(id, lv);
       }
+      // sea monsters are legends everyone can see on the radar / map (they are huge and announced in chat)
+      for (const t of this.ships.values()) if (t.alive && t.def.monster && Math.hypot(c.ship.s.x - t.s.x, c.ship.s.z - t.s.z) < 16000) m.set(t.id, 2);
       // convoy ships under your protection are always known
       out.set(c, m);
     }
