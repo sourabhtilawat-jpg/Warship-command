@@ -74,7 +74,7 @@ function bindHud() {
   h.q('#b-map').onclick = () => (game.map.open ? game.closeMap() : game.openMap());
   h.q('#b-menu').onclick = () => ui.showPause();
   h.q('#b-miss').onclick = () => missionPicker();
-  h.q('#h-weap').addEventListener('pointerdown', (e) => { const w = e.target.closest('.wp'); if (w) game.sel = +w.dataset.i; });
+  h.q('#h-weap').addEventListener('pointerdown', (e) => { const w = e.target.closest('.wp'); if (!w) return; const box = h.q('#h-weap'); if (document.body.classList.contains('hud-simple') && w.classList.contains('on') && !box.classList.contains('wopen')) { box.classList.add('wopen'); return; } game.sel = +w.dataset.i; box.classList.remove('wopen'); }); // Simple HUD: tap the weapon to open the list, tap another to pick it
   h.root.addEventListener('click', (e) => { if (e.target.id === 'b-abort') send({ t: 'missionAbort' }); });
   const ptt = h.q('#ptt'); ptt.addEventListener('pointerdown', (e) => { e.preventDefault(); voiceKey(true); }); ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => ptt.addEventListener(ev, () => voiceKey(false)));
   h.q('#v-chbtn').onclick = () => { Voice.cycle(); ui.toast('Voice channel: ' + Voice.chName()); };

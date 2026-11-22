@@ -1,0 +1,21 @@
+// Screenshots of the new HUD presets, pause menu with Exit, and the hit-direction wedge on a phone-size screen.
+import { chromium } from 'playwright-core'; import http from 'node:http'; import fs from 'node:fs';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const html = fs.readFileSync('client/dist-party/index.html'); http.createServer((q, r) => { r.setHeader('content-type', 'text/html'); r.end(html); }).listen(3195);
+const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const ctx = await b.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }); const p = await ctx.newPage();
+await ctx.addInitScript(() => localStorage.setItem('wc_tut', '1'));
+await p.goto('http://localhost:3195/'); await p.waitForSelector('#pg-solo'); await p.click('#pg-solo'); await p.waitForSelector('.tabs button[data-m=register]', { timeout: 30000 });
+await p.click('.tabs button[data-m=register]'); await p.fill('#au-u', 'shotu' + (Date.now() % 9999)); await p.fill('#au-p', 'secret1'); await p.click('#au-go'); await p.waitForSelector('#dl-go', { timeout: 20000 });
+await p.click('#dl-go'); await p.waitForSelector('.modal', { state: 'detached' }); await p.waitForSelector('#home-play');
+await p.screenshot({ path: 'tests/shots/ui_home.png' });
+await p.locator('#home-play').click({ timeout: 30000 }); await p.click('#d-go');
+await p.waitForFunction(() => window.__wc?.game?.ready, null, { timeout: 60000 }); await sleep(3000);
+const act = (a) => p.evaluate((x) => window.__wc.controls.h.onAction(x), a);
+await act('cam'); await sleep(800);
+await p.evaluate(() => { const g = window.__wc.game; g.__n = 0; const o = g.dmgFx.bind(g); g.dmgFx = (...a) => { g.__n++; g.__args = a; g.__a = a.slice(3).map((x) => typeof x === 'object' ? x.len + '/' + x.height : x); return o(...a); }; g.myBurnT = 14; }); await sleep(2500); console.log(await p.evaluate(() => [window.__wc.game.__n, window.__wc.game.__a]));
+await p.evaluate(() => { window.__wc.game.myBurnT = 14; }); await sleep(300); await p.screenshot({ path: 'tests/shots/fx_burning.png' });
+await p.evaluate(() => { window.__wc.game.myBurnT = 14; }); await sleep(2500); await p.evaluate(() => { window.__wc.game.myBurnT = 14; }); await sleep(600); await p.screenshot({ path: 'tests/shots/fx_burning2.png' }); console.log('sizes', await p.evaluate(() => { const f = window.__wc.game.fx.add; let m = 0, c = 0, ys = []; for (let i = 0; i < f.cap; i++) if (f.life[i] > 0) { c++; m = Math.max(m, f.size[i]); if (ys.length < 3) ys.push([f.pos[i*3].toFixed(0), f.pos[i*3+1].toFixed(0), f.pos[i*3+2].toFixed(0), f.size[i].toFixed(1)]); } const S = window.__wc.game.me.S, cp = window.__wc.game.camera.position; return [c, m, ys, S.x.toFixed(0), S.z.toFixed(0), cp.x.toFixed(0), cp.y.toFixed(0), cp.z.toFixed(0)]; })); console.log(await p.evaluate(() => window.__s));
+await act('cam'); await act('cam'); await sleep(500);
+await p.tap('#h-weap .wp.on'); await sleep(400); await p.screenshot({ path: 'tests/shots/ui_weapons_open.png' });
+await b.close(); process.exit(0);

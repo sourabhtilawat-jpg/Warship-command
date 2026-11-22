@@ -164,6 +164,7 @@ export class Game {
       else if (ev.k === 'ex') { let bd = 1e9; for (const o of this.ents.values()) { if (!o.last || o.dead) continue; const d0 = Math.hypot((o.last.x ?? 0) - ev.x, (o.last.z ?? 0) - ev.z); const lim = (o.def?.len || 40) * 0.6 + 30; if (d0 < lim && d0 < bd) { bd = d0; E = o; } } }
       if (E?.last) { const v = E.last.v || 0, h = E.last.h || 0, back = 0.15 * v; ev = { ...ev, x: ev.x - Math.sin(h) * back, z: ev.z + Math.cos(h) * back }; }
     }
+    if (me && (ev.k === 'hit' || ev.k === 'ex') && ev.x !== undefined) { const T = ev.k === 'hit' && ev.t && ev.t !== me.id ? this.ents.get(ev.t) : null; if (T) T.burnT = Math.min(14, (T.burnT || 0) + 3 + Math.min(6, (ev.d || 0) / 20)); }
     switch (ev.k) {
       case 'fire': { const w = WEAPONS[ev.w]; if (!w) break; if (!me || ev.id !== me.id) this.lastFire.set(ev.id, { x: ev.x, z: ev.z, t: this.t }); const dx = Math.sin(ev.hd), dz = -Math.cos(ev.hd); const big = ev.w === 'cannon_main' ? 1.8 : ev.w === 'cannon_sec' ? 1 : 0.5;
         this.flashAt(ev.x, ev.y + 3, ev.z, big ? 900 : 260);
@@ -283,14 +284,14 @@ export class Game {
     if (this.settings.aimAssist !== false) { const as = this.aimAssist(me, cam, dir, maxR, sel); if (as) { ax = as[0]; az = as[1]; this.assistId = as[2]; } else this.assistId = 0; }
     this.aim = [ax, az]; aimTurrets(me.mesh, ax, az, S.x, S.z, S.hdg, dt, maxR);
     animateShip(me.mesh, dt, this.t, { spd: S.spd, cam: cam.position }); setNight(me.mesh, nightFactor(w.tod));
-    this.wake(me.mesh, def, S, dt, me, lw); this.stackSmoke(me.mesh, S.spd, dt, !me.alive);
+    this.wake(me.mesh, def, S, dt, me, lw); this.stackSmoke(me.mesh, S.spd, dt, !me.alive); this.myBurnT = Math.max(0, (this.myBurnT || 0) - dt); if (me.alive) this.dmgFx(S.x, S.z, S.hdg, def, me.you.hp / me.you.mhp, me.you.fire ? 3 : 0, this.myBurnT, dt);
     // -- others (interpolated ~150 ms in the past)
     const rt = performance.now() / 1000 - 0.15;
     for (const E of this.ents.values()) this.updateEnt(E, rt, dt, lw);
     // -- projectiles
     this.updateProjs(dt);
     // -- world / fx / audio
-    const info = this.world.update(sd, this.t, cam, w, w.tod); this.renderer.toneMappingExposure = 0.95 + 0.55 * info.night; // brighter night: moonlit sea and ships stay readable this.fx.update(sd, cam.position); this.envFx(sd, cam, S, lw, w);
+    const info = this.world.update(sd, this.t, cam, w, w.tod); this.renderer.toneMappingExposure = 0.95 + 0.55 * info.night; /* brighter night: moonlit sea and ships stay readable */ this.fx.update(sd, cam.position); this.envFx(sd, cam, S, lw, w);
     if (this.fx.shake > 0) { const k = this.fx.shake * 0.5 * (this.settings.shake ?? 1); cam.position.x += (Math.random() - 0.5) * k; cam.position.y += (Math.random() - 0.5) * k; cam.position.z += (Math.random() - 0.5) * k; }
     Audio.listener(cam.position, cam.getWorldDirection(tmpV)); this.ambT -= dt;
     if (this.skyT === undefined) this.skyT = 6; this.skyT -= dt; if (this.skyT <= 0) { this.skyT = 7 + Math.random() * 12; const nt = nightFactor(w.tod); if (nt < 0.6 && lw.storm < 0.5 && cam.position.y > 0) { const a = Math.random() * 6.28; Audio.sfx('gull', { x: cam.position.x + Math.cos(a) * 220, y: 60, z: cam.position.z + Math.sin(a) * 220 }, 1); } else if (Math.random() < 0.5 && cam.position.y > 0) Audio.sfx('creak', null, 0.7 + lw.sea * 0.6); }
@@ -361,7 +362,15 @@ export class Game {
     if (E.mesh.mats) setNight(E.mesh, nightFactor(this.weather.tod));
     this.beacon(E, def, dm);
     if (dm < 1800) { this.wake(E.mesh, def, { x, z, hdg: h, spd: v, depth: d }, dt, E, lw); if (dm < 1200) this.stackSmoke(E.mesh, v, dt, E.dead); }
-    if (E.fire || (E.hpf !== undefined && E.hpf < 0.35)) { if (Math.random() < dt * 14) this.fx.fire(x, def.height * 0.6, z, Math.max(0.6, def.len / 80)); if (Math.random() < dt * 5) this.fx.smokeTrail(x, def.height, z, def.len / 25); }
+    E.burnT = Math.max(0, (E.burnT || 0) - dt); if (dm < 2500) this.dmgFx(x, z, h, def, E.hpf ?? 1, E.fire ? 3 : 0, E.burnT, dt);
+  }
+  // Battle damage you can SEE: light smoke once hurt, fire + black smoke when badly hurt, heavy blaze near death; every hit leaves a burning spot for a few seconds.
+  dmgFx(x, z, h, def, frac, flag, burnT, dt) {
+    const hurt = 1 - Math.min(1, Math.max(0, frac)), L = Math.max(1.6, def.len / 26); let fire = (frac < 0.55 ? (0.55 - frac) * 40 : 0) + (flag ? 10 : 0) + (burnT > 0 ? 4 + burnT * 0.7 : 0), smoke = (frac < 0.85 ? (0.85 - frac) * 16 : 0) + (burnT > 0 ? 6 : 0) + fire * 0.35;
+    if (frac < 0.25) { fire += 16; smoke += 8; }
+    const off = () => (Math.random() - 0.5) * def.len * 0.55, put = (fn, ...a) => { const o = off(); fn.call(this.fx, x + Math.sin(h) * o, def.height * (0.95 + Math.random() * 0.4), z - Math.cos(h) * o, ...a); };
+    const cnt = (r) => Math.min(4, Math.floor(r * dt + Math.random())); // emit by rate, not once per frame, so slow frames still get a full blaze
+    for (let i = cnt(fire); i > 0; i--) put(this.fx.fire, L); for (let i = cnt(smoke); i > 0; i--) put(this.fx.smokeTrail, def.len / 18 + hurt * 2);
   }
   // Sinking: the hull breaks (one big blast), burns, vents steam and bubbles as she goes under. Cosmetic, client-side only.
   sinkFx(h, mesh, def, sinkT, dt) {
@@ -480,7 +489,8 @@ export class Game {
     if (!this._crit) { this._crit = document.createElement('div'); this._crit.id = 'h-crit'; this._critT = document.createElement('div'); this._critT.id = 'h-crittxt'; document.body.append(this._crit, this._critT); }
     this._crit.classList.toggle('on', !!low); this._critT.classList.toggle('on', !!low); if (low) this._critT.textContent = `⚠ HULL ${Math.round(f * 100)}% — TURN AWAY · REPAIR`;
   }
-  onHitMe(ev, me) { // who hit me, and from where
+  onHitMe(ev, me) {
+    this.myBurnT = Math.min(14, (this.myBurnT || 0) + 3 + Math.min(6, (ev.d || 0) / 20)); // who hit me, and from where
     this.combatT = this.t;
     const A = ev.a && this.ents.get(ev.a), lf = ev.a && this.lastFire.get(ev.a); const pos = A?.last ? { x: A.last.x, z: A.last.z } : lf && this.t - lf.t < 12 ? lf : null;
     { const px = pos ? pos.x : ev.x, pz = pos ? pos.z : ev.z; if (me.S && Number.isFinite(px)) this.threat.flash(Math.atan2(px - me.S.x, -(pz - me.S.z)), ev.d); } // red edge wedge: toward the attacker, or toward the struck side of the hull when the shooter is unseen

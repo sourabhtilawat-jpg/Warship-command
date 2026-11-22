@@ -287,5 +287,8 @@ body.touch.has-mission #h-status{top:calc(var(--safe-t,0px) + 190px)!important}
 /* HUD manager: hide panels the player switched off */
 .hpo-top #h-top,.hpo-status #h-status,.hpo-weap #h-weap,.hpo-radar #h-radar,.hpo-mini #h-mini,.hpo-mission #h-mission,.hpo-feed #h-feed,.hpo-chat #h-chat,.hpo-walkie #h-walkie{display:none!important}
 /* Simple preset: weapon list collapses to the selected weapon only */
-body.hud-simple #h-weap .wp:not(.on){display:none}
+body.hud-simple #h-weap:not(.wopen) .wp:not(.on){display:none}
+body.hud-simple #h-weap:not(.wopen) .wp.on::after{content:'▾';margin-left:6px;opacity:.7}
 body.hud-simple #h-weap{min-width:0}
+/* Simple HUD: opened weapon picker floats in the clear middle area so it never covers cruise / scope / fire */
+body.hud-simple #h-weap.wopen{position:fixed!important;left:50%!important;right:auto!important;top:26%!important;bottom:auto!important;transform:translateX(-58%);z-index:60;max-width:52vw}
