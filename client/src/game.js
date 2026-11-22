@@ -49,7 +49,7 @@ export class Game {
     this.floaters = [];
     addEventListener('resize', () => this.resize()); this.resize();
     onMsg('snap', (m) => this.onSnap(m));
-    onMsg('kill', (m) => this.hud.feed(`${m.kt ? '[' + m.kt + '] ' : ''}${m.killer} ▸ ${m.vt ? '[' + m.vt + '] ' : ''}${m.victim}`, '#ffb020'));
+    onMsg('kill', (m) => { if (m.killer === window.__wc?.ui?.me?.username) window.wcBanner?.('TARGET DESTROYED', 'streak'); this.hud.feed(`${m.kt ? '[' + m.kt + '] ' : ''}${m.killer} ▸ ${m.vt ? '[' + m.vt + '] ' : ''}${m.victim}`, '#ffb020'); });
     onMsg('chat', (m) => this.hud.chat(m));
     this.canvas.addEventListener('pointerdown', (e) => { if (this.mode === 'yard') { this.yard.drag = [e.clientX, e.clientY]; this.canvas.setPointerCapture(e.pointerId); } });
     this.canvas.addEventListener('pointermove', (e) => { const y = this.yard; if (this.mode === 'yard' && y.drag) { y.yaw -= (e.clientX - y.drag[0]) * 0.008; y.pitch = clamp(y.pitch + (e.clientY - y.drag[1]) * 0.005, -0.05, 1.1); y.drag = [e.clientX, e.clientY]; } });
@@ -156,6 +156,14 @@ export class Game {
   }
   handleEvent(ev) {
     const me = this.me, fx = this.fx; const dist = (x, z) => (me?.S ? Math.hypot(x - me.S.x, z - me.S.z) : 0);
+    // Other ships are drawn ~150 ms in the past (interpolation) but events carry server-NOW positions, so hits/blasts used to appear AHEAD of the
+    // ship (the target looked like it lunged forward whenever it was hit). Pull event positions back along the target's own motion.
+    if (me && ev.x !== undefined && (ev.k === 'hit' || ev.k === 'ex' || ev.k === 'fire')) {
+      let E = null; const key = ev.k === 'hit' ? ev.t : ev.k === 'fire' ? ev.id : 0;
+      if (key && key !== me.id) E = this.ents.get(key);
+      else if (ev.k === 'ex') { let bd = 1e9; for (const o of this.ents.values()) { if (!o.last || o.dead) continue; const d0 = Math.hypot((o.last.x ?? 0) - ev.x, (o.last.z ?? 0) - ev.z); const lim = (o.def?.len || 40) * 0.6 + 30; if (d0 < lim && d0 < bd) { bd = d0; E = o; } } }
+      if (E?.last) { const v = E.last.v || 0, h = E.last.h || 0, back = 0.15 * v; ev = { ...ev, x: ev.x - Math.sin(h) * back, z: ev.z + Math.cos(h) * back }; }
+    }
     switch (ev.k) {
       case 'fire': { const w = WEAPONS[ev.w]; if (!w) break; if (!me || ev.id !== me.id) this.lastFire.set(ev.id, { x: ev.x, z: ev.z, t: this.t }); const dx = Math.sin(ev.hd), dz = -Math.cos(ev.hd); const big = ev.w === 'cannon_main' ? 1.8 : ev.w === 'cannon_sec' ? 1 : 0.5;
         this.flashAt(ev.x, ev.y + 3, ev.z, big ? 900 : 260);
@@ -400,6 +408,12 @@ export class Game {
     if (fighting) { this.fightT = this.t; Audio.stopTheme('sail', 1.2); Audio.startTheme('battle'); } else if (this.th_on !== false && this.t - (this.fightT ?? -99) > 7) Audio.stopTheme('battle', 3.5);
     if (!this.sailDone && S.spd > 3 && !fighting) { this.sailDone = true; Audio.startTheme('sail'); }
     this.autoLock();
+    { // in-world lock bracket on the locked target: you can always see what you are locked on, with range and health
+      let bx = this._lockBox; if (!bx) { bx = this._lockBox = document.createElement('div'); bx.id = 'h-lockbox'; bx.innerHTML = '<i></i><b></b><u><s></s></u>'; this.hudEl.appendChild(bx); }
+      const E = me.you?.lock ? this.ents.get(me.you.lock) : null;
+      if (E && E.last && !E.dead) { const v = tmpV.set(E.x ?? E.last.x, (E.def?.height || 10) * 0.4, E.z ?? E.last.z).project(cam); const on = v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05;
+        if (on) { const dd = Math.hypot((E.x ?? E.last.x) - S.x, (E.z ?? E.last.z) - S.z), sz = clamp(1500 / Math.max(dd, 60) * (E.def?.len || 60) / 60, 46, 150); bx.style.display = 'block'; bx.style.transform = `translate(${(v.x * 0.5 + 0.5) * innerWidth}px,${(-v.y * 0.5 + 0.5) * innerHeight}px)`; bx.firstChild.style.cssText = `width:${sz}px;height:${sz}px;left:${-sz / 2}px;top:${-sz / 2}px`;
+          bx.children[1].textContent = `${String(E.n || E.def?.name || 'TARGET').replace('[AI] ', '').toUpperCase().slice(0, 16)} · ${dd >= 1000 ? (dd / 1000).toFixed(1) + ' km' : Math.round(dd) + ' m'}`; bx.children[1].style.top = sz / 2 + 4 + 'px'; const hp = me.you.lt?.hp ?? 1; bx.children[2].style.top = sz / 2 + 22 + 'px'; bx.children[2].firstChild.style.width = Math.round(hp * 100) + '%'; } else bx.style.display = 'none'; } else bx.style.display = 'none'; }
     { const ms = this.mission, w0 = ms?.wps?.find((w) => !w[2]); if (w0 && !(this.me?.alive === false)) { // always-on objective arrow + periodic voice-style callout
         const dd = Math.hypot(w0[0] - S.x, w0[1] - S.z); this.threat.pulse('mission', w0[0], w0[1], '◆ ' + (ms.title || 'OBJECTIVE').toUpperCase().slice(0, 16), 0.5, 'mission');
         if (this.t - (this._mgT ?? -99) > 25 && dd > 150) { this._mgT = this.t; const b = bearingOf(w0[0] - S.x, w0[1] - S.z); this.threat.say(`OBJECTIVE ${String(b).padStart(3, '0')}° ${compass(b)} · ${dd >= 1000 ? (dd / 1000).toFixed(1) + ' km' : Math.round(dd) + ' m'}`, 3); } } }

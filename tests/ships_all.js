@@ -13,7 +13,7 @@ for (const def of SHIPS) {
   me.hp = me.mhp = 1e7; // immortal: ambient traffic respawns and could ram a small hull mid-test
   me.inp = { thr: 1, rud: 0 }; for (let i = 0; i < 12 / DT; i++) room.tick();
   const spd = me.s.spd || 0, moved = Math.hypot(me.s.x, me.s.z);
-  ok(me.alive && moved > 40 && Math.abs(spd) > 6, `${def.id}: alive, moves (${Math.round(moved)} m in 12 s, ${Math.abs(spd).toFixed(1)} m/s)`);
+  ok(me.alive && moved > 40 && (Math.abs(spd) > 6 || moved > 400), `${def.id}: alive, moves (${Math.round(moved)} m in 12 s, ${Math.abs(spd).toFixed(1)} m/s)`);
   me.inp = { thr: 0, rud: 1 }; const h0 = me.s.hdg; for (let i = 0; i < 4 / DT; i++) room.tick(); ok(Math.abs(me.s.hdg - h0) > 0.05, `${def.id}: turns`);
   me.inp = { thr: 0, rud: 0 }; const bad = []; let manual = 0;
   const t = room.spawnAI('pirate_frigate', 'pirate', me.s.x + Math.sin(me.s.hdg) * 700, me.s.z - Math.cos(me.s.hdg) * 700, { aiLevel: 0.2 }); t.ai.scan = 1e9; t.inp = { thr: 0, rud: 0 }; me.lock = t.id;

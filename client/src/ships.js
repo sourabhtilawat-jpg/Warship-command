@@ -69,12 +69,15 @@ export function flagTexture(id) {
   }, false); cache.tex.set(k, t); return t;
 }
 
-function winTex(emit) {
+function winTex(emit) { // a grid of individual small windows (not wide bands, which read as stacked slabs on tall towers); ~55% lit at night
   const k = 'win' + emit; if (cache.tex.has(k)) return cache.tex.get(k);
+  const hash = (r, c) => { const v = Math.sin(r * 127.1 + c * 311.7) * 43758.5453; return v - Math.floor(v); };
   const t = canvasTex(128, 128, (g, w, h) => {
     g.fillStyle = emit ? '#000' : '#aab3ba'; g.fillRect(0, 0, w, h);
-    if (!emit) for (let i = 0; i < 500; i++) { g.fillStyle = `rgba(0,0,0,${Math.random() * 0.1})`; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
-    for (const [y, hh] of [[14, 24], [70, 24]]) for (let x = 6; x < w; x += 22) { g.fillStyle = emit ? '#ffd890' : '#16222c'; g.fillRect(x, y, 16, hh); if (!emit) { g.fillStyle = 'rgba(160,200,230,.35)'; g.fillRect(x, y, 16, 4); } }
+    if (!emit) { for (let i = 0; i < 500; i++) { g.fillStyle = `rgba(0,0,0,${Math.random() * 0.1})`; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); } g.fillStyle = 'rgba(0,0,0,.10)'; for (let r = 0; r <= 3; r++) g.fillRect(0, r * 42 - 1, w, 2); }
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) { const x = c * 32 + 7, y = r * 42 + 11, lit = hash(r, c) < 0.5;
+      if (emit) { if (lit) { g.fillStyle = hash(c, r) < 0.25 ? '#ffe9b8' : '#ffc866'; g.fillRect(x, y, 18, 20); } }
+      else { g.fillStyle = '#16222c'; g.fillRect(x, y, 18, 20); g.fillStyle = 'rgba(160,200,230,.35)'; g.fillRect(x, y, 18, 4); } }
   }, true); cache.tex.set(k, t); return t;
 }
 // ---------------------------------------------------------------- materials
@@ -281,9 +284,9 @@ function buildSurface(def, hi, m, parts, paint, hU, cu) {
   const win = (w, h, l, y, z) => hi.add(mesh(new THREE.BoxGeometry(w * 1.02, h * 0.18, l * 1.02), m.glass, 0, y, z, false));
   for (const t of d.tower || []) {
     const tw = B * Math.min(0.8, t.w * 0.55), tl = L * t.l, th = hU * t.h, z = -t.x * L, sx = sideOf(t), y0 = dk;
-    if (t.pagoda) { let y = y0, w = tw, l = tl; const tiers = 5; for (let i = 0; i < tiers; i++) { const h = th / tiers; const bgp = new THREE.BoxGeometry(w, h, l); { const ua = bgp.attributes.uv; for (let q = 0; q < ua.count; q++) ua.setXY(q, ua.getX(q) * Math.max(1, l / 6), ua.getY(q)); } const b = mesh(bgp, [m.win, m.win, m.sup, m.sup, m.win, m.win], sx, y + h / 2, z); hi.add(b); hi.add(mesh(new THREE.BoxGeometry(w * 1.05, 0.25 * cu, l * 1.05), m.dark, sx, y + h, z, false)); if (i >= 2) { const gw = mesh(new THREE.BoxGeometry(w * 1.02, h * 0.28, l * 1.02), m.glass, sx, y + h * 0.6, z, false); hi.add(gw); } y += h; w *= 0.8; l *= 0.82; } }
+    if (t.pagoda) { let y = y0, w = tw, l = tl; const tiers = 5; for (let i = 0; i < tiers; i++) { const h = th / tiers; const bgp = new THREE.BoxGeometry(w, h, l); { const ua = bgp.attributes.uv; for (let q = 0; q < ua.count; q++) ua.setXY(q, ua.getX(q) * Math.max(1, l / 40), ua.getY(q)); } const b = mesh(bgp, [m.win, m.win, m.sup, m.sup, m.win, m.win], sx, y + h / 2, z); hi.add(b); hi.add(mesh(new THREE.BoxGeometry(w * 1.05, 0.25 * cu, l * 1.05), m.dark, sx, y + h, z, false)); if (i >= 2) { const gw = mesh(new THREE.BoxGeometry(w * 1.02, h * 0.28, l * 1.02), m.glass, sx, y + h * 0.6, z, false); hi.add(gw); } y += h; w *= 0.8; l *= 0.82; } }
     else if (t.slope || t.stealth || hullStyle(def).fast) { const fast = hullStyle(def).fast; hi.add(mesh(wedge(tl, th, tw, t.stealth ? 0.5 : fast ? 0.5 : 0.28, t.stealth ? 0.4 : fast ? 0.12 : 0.06), m.sup, sx, y0, z)); hi.add(mesh(new THREE.BoxGeometry(tw * 0.8, th * 0.12, tl * 0.4), m.glass, sx, y0 + th * 0.78, z - tl * 0.1, false)); }
-    else { const bg = new THREE.BoxGeometry(tw, th, tl); for (const a of [bg.attributes.uv]) for (let i = 0; i < a.count; i++) a.setXY(i, a.getX(i) * Math.max(1, tl / 6), a.getY(i) * Math.max(1, th / 6)); hi.add(mesh(bg, [m.win, m.win, m.sup, m.sup, m.win, m.win], sx, y0 + th / 2, z)); hi.add(mesh(new THREE.BoxGeometry(tw * 1.1, th * 0.07, tl * 1.1), m.dark, sx, y0 + th, z, false)); }
+    else { const bg = new THREE.BoxGeometry(tw, th, tl); for (const a of [bg.attributes.uv]) for (let i = 0; i < a.count; i++) a.setXY(i, a.getX(i) * Math.max(1, tl / 40), a.getY(i) * Math.max(1, th / 24)); hi.add(mesh(bg, [m.win, m.win, m.sup, m.sup, m.win, m.win], sx, y0 + th / 2, z)); hi.add(mesh(new THREE.BoxGeometry(tw * 1.1, th * 0.07, tl * 1.1), m.dark, sx, y0 + th, z, false)); }
     t._top = y0 + th; t._z = z; t._sx = sx;
   }
   const topTower = (d.tower || [])[0];
@@ -388,7 +391,7 @@ export function animateShip(ship, dt, t, opts = {}) {
   if (parts.flag) { const f = parts.flag, a = f.geometry.attributes.position, b = f.userData.base; for (let i = 0; i < a.count; i++) { const x = b[i * 3]; a.array[i * 3 + 2] = Math.sin(x * 2.4 - t * 6) * 0.18 * (Math.abs(x) / (f.geometry.parameters.width / 2 + 0.01)) + b[i * 3 + 2]; } a.needsUpdate = true; f.rotation.y = (opts.windYaw || 0); }
 }
 export function setNight(ship, k) {
-  const m = ship.mats; if (!m) return; m.glass.emissiveIntensity = k * 1.6; if (m.win) m.win.emissiveIntensity = k * 1.4; m.lightR.color.setRGB(0.3 + 0.7 * k + 3 * k, 0, 0); m.lightG.color.setRGB(0, 0.3 + 0.7 * k + 3 * k, 0.3 * k); m.lightW.color.setScalar(0.3 + 0.7 * k + 3.5 * k);
+  const m = ship.mats; if (!m) return; m.glass.emissiveIntensity = k * 1.6; if (m.win) m.win.emissiveIntensity = k * 1.0; m.lightR.color.setRGB(0.3 + 0.7 * k + 3 * k, 0, 0); m.lightG.color.setRGB(0, 0.3 + 0.7 * k + 3 * k, 0.3 * k); m.lightW.color.setScalar(0.3 + 0.7 * k + 3.5 * k);
 }
 /** Rotate turrets toward a world aim point. ship heading h; turret yaw relative to hull. */
 export function aimTurrets(ship, aimX, aimZ, sx, sz, hdg, dt, range = 1500) {
