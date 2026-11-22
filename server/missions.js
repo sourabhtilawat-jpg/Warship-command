@@ -1,5 +1,5 @@
 // Server-side mission engine: 14 mission kinds, spawns AI, tracks objectives, pays rewards.
-import { MISSION_BY_ID, MISSIONS, MISSION_KINDS, SHIP_BY_ID } from '../shared/data.js';
+import { MISSION_BY_ID, MISSIONS, MISSION_KINDS, SHIP_BY_ID, CAMPAIGN } from '../shared/data.js';
 import { WORLD, ISLANDS, ISLAND_BY_ID, TERRITORIES, WAYPOINTS, inSafeZone, ARCTIC_ESCORT_ROUTE, ARCTIC_SPAWN } from '../shared/world.js';
 import * as DB from './db.js';
 import { track } from './progress.js';
@@ -34,6 +34,7 @@ export class MissionManager {
     this.active.set(c.p.id, m);
     this.setup(m, c);
     this.room.hub.send(c, { t: 'toast', msg: `Mission started: ${def.title}` });
+    const ch = CAMPAIGN.chapters.find((x) => x.m === def.id); if (ch) this.room.hub.send(c, { t: 'toast', msg: '📖 ' + ch.story });
     return { ok: true };
   }
 
@@ -221,7 +222,10 @@ export class MissionManager {
         DB.q.run('INSERT INTO mission_progress(player_id,mission_id,completions,last_ts) VALUES(?,?,1,?) ON CONFLICT(player_id,mission_id) DO UPDATE SET completions=completions+1,last_ts=?', pid, m.id, DB.nowSec(), DB.nowSec());
         this.room.hub.notifyAch(cc, track(pid, 'missions', 1)); track(pid, 'wins', 1);
       }
-      if (c) this.room.hub.send(c, { t: 'missionEnd', ok: true, title: m.def.title, gold: m.def.gold, tokens: m.def.tokens, xp: m.def.xp });
+      let camp = null; const ci = CAMPAIGN.chapters.findIndex((x) => x.m === m.id);
+      if (ci >= 0) { const done = CAMPAIGN.chapters.filter((x) => DB.q.get('SELECT completions FROM mission_progress WHERE player_id=? AND mission_id=?', m.pid, x.m)?.completions > 0).length; camp = { n: done, of: CAMPAIGN.chapters.length, title: CAMPAIGN.title, next: CAMPAIGN.chapters.find((x) => !(DB.q.get('SELECT completions FROM mission_progress WHERE player_id=? AND mission_id=?', m.pid, x.m)?.completions > 0))?.story || '' };
+        if (done >= CAMPAIGN.chapters.length && c) { const r = DB.q.run('INSERT OR IGNORE INTO achievements(player_id,ach_id,ts) VALUES(?,?,?)', m.pid, 'camp_' + CAMPAIGN.id, DB.nowSec()); if (r.changes > 0) { this.room.hub.reward(c, { ...CAMPAIGN.bonus, reason: 'campaign:' + CAMPAIGN.id }); camp.done = 1; } } }
+      if (c) this.room.hub.send(c, { t: 'missionEnd', ok: true, title: m.def.title, gold: m.def.gold, tokens: m.def.tokens, xp: m.def.xp, camp });
     } else if (c) this.room.hub.send(c, { t: 'missionEnd', ok: false, title: m.def.title, reason });
     setTimeout(() => this.cleanup(m), 15000);
     this.active.delete(m.pid);

@@ -277,3 +277,16 @@ export const MISSION_HOW = {
   salvage: 'Park inside the wreck circle and keep your speed low until the salvage bar is full.',
 };
 export const MISSION_BY_ID = Object.fromEntries(MISSIONS.map((m) => [m.id, m]));
+
+// Story campaign: finish the chapters in any order; each win plays the next briefing. Clearing the last one pays a one-time bonus.
+export const CAMPAIGN = {
+  id: 'tidebreaker', title: 'Operation Tidebreaker', bonus: { gold: 60000, tokens: 12, xp: 3000 },
+  chapters: [
+    { m: 'patrol1', story: 'Chapter 1 - Shake Down: Fleet Command wants the starter bay swept before the convoys sail.' },
+    { m: 'pirates1', story: 'Chapter 2 - The Cove: Pirate skiffs are raiding the shipping lane. Burn them out.' },
+    { m: 'convoy1', story: 'Chapter 3 - Merchant Run: Escort the cargo ships to Port Haven. Raiders will strike.' },
+    { m: 'mon1', story: 'Chapter 4 - Light In The Deep: Something huge is luring ships with a glowing lure. Find it on the radar.' },
+    { m: 'fleet1', story: 'Chapter 5 - Task Force: The pirates have an enemy navy behind them. Break the task force.' },
+    { m: 'mon3', story: 'Final Chapter - The Kraken: The source of the attacks rises. End Operation Tidebreaker.' },
+  ],
+};

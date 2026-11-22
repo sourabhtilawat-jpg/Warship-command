@@ -222,3 +222,9 @@ body.cine::before,body.cine::after{height:9vh}
 /* fire button when the aimed enemy is beyond the selected weapon's range */
 #touch .tb.oor{opacity:.5;border-color:#ff5a4a;background:rgba(90,16,12,.6)}
 #touch .tb.oor::after{content:"✖";position:absolute;right:6px;top:2px;font-size:14px;color:#ff8a7a}
+
+#h-banner{position:fixed;left:50%;top:22%;transform:translateX(-50%) scale(.6);z-index:60;pointer-events:none;opacity:0;font:900 clamp(26px,6vw,58px)/1 Rajdhani,system-ui,sans-serif;letter-spacing:.12em;text-shadow:0 0 18px currentColor,0 3px 0 #000;white-space:nowrap}
+#h-banner.on{animation:bnr 2.2s ease-out forwards}
+#h-banner.streak{color:#ff8a2a}
+#h-banner.win{color:#ffd84a}
+@keyframes bnr{0%{opacity:0;transform:translateX(-50%) scale(.5)}12%{opacity:1;transform:translateX(-50%) scale(1.15)}22%{transform:translateX(-50%) scale(1)}80%{opacity:1}100%{opacity:0;transform:translateX(-50%) scale(1) translateY(-20px)}}

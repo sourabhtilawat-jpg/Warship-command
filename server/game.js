@@ -287,6 +287,11 @@ export class Room {
       if (a.ally) DB.q.run('UPDATE alliances SET kills=kills+1, xp=xp+?, gold=gold+? WHERE id=?', isPvp ? 40 : 10, Math.round(gold * 0.05), a.ally);
     }
     this.missions.onKill(target, [...target.dmgBy.keys()]);
+    if (target.team === 'boss' && target.def.monster) { // weekly community hunt: the whole room shares the goal (kept in memory; resets each week / restart)
+      const wk = DB.weekKey(); if (!this.huntEv || this.huntEv.wk !== wk) this.huntEv = { wk, kills: 0, goal: 3, paid: false }; this.huntEv.kills++;
+      const he = this.huntEv; this.hub.broadcastRoom(this, { t: 'chat', ch: 'sys', from: 'SYSTEM', text: `🌊 Weekly Monster Hunt: ${Math.min(he.kills, he.goal)} / ${he.goal} monsters slain by the fleet` });
+      if (he.kills >= he.goal && !he.paid) { he.paid = true; for (const cc of this.clients.values()) if (cc.ship) { this.hub.reward(cc, { gold: 20000, tokens: 6, xp: 1200, reason: 'hunt_event' }); this.hub.send(cc, { t: 'toast', msg: '🏆 WEEKLY HUNT COMPLETE! +20000 gold +6 tokens' }); } }
+    }
     if (target.team === 'boss' && target.def.monster) { this.monsterT = 300 + Math.random() * 240; this.hub.broadcastRoom(this, { t: 'chat', ch: 'sys', from: 'SYSTEM', text: `⚓ The ${target.def.name.toUpperCase()} has been slain! Rewards distributed.` }); }
     else if (target.team === 'boss') { this.bossT = 420; this.hub.broadcastRoom(this, { t: 'chat', ch: 'sys', from: 'SYSTEM', text: '⚓ The IRON COLOSSUS has been destroyed! Rare rewards distributed.' }); }
   }

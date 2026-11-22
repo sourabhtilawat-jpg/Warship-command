@@ -85,6 +85,8 @@ export const Audio = {
     e.gain.setValueAtTime(0.0001, t); e.gain.exponentialRampToValueAtTime(vol, t + 0.01); e.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(e); e.connect(g); o.start(t); o.stop(t + dur + 0.05);
   },
+  streak(n = 2) { if (!this.ctx) return; const base = 392 * Math.pow(1.0595, Math.min(n, 10) - 2); [0, 4, 7, 12].forEach((st, i) => this.tone('square', base * Math.pow(1.0595, st), base * Math.pow(1.0595, st) * 1.01, 0.22, 0.12, null, i * 0.07)); },
+  win() { if (!this.ctx) return; [0, 4, 7, 12, 16, 19, 24].forEach((st, i) => this.tone('triangle', 262 * Math.pow(1.0595, st), 262 * Math.pow(1.0595, st) * 1.005, 0.5, 0.16, null, i * 0.11)); this.tone('sawtooth', 131, 131, 1.4, 0.07, null, 0.7); },
   sfx(name, pos, scale = 1, dist = 0) {
     if (!this.ctx || this.ctx.state === 'suspended') return;
     const d = (name === 'thunder' || name === 'expl' || name === 'calve') ? Math.min(dist / 343, 5) : 0;

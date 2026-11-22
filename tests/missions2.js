@@ -27,4 +27,14 @@ for (const mid of ['mon1', 'mon2', 'mon3', 'mon4']) {
 }
 { const { room, c } = mk('bonus'); room.missions.start(c, 'pirates1'); const mm = room.missions.active.get(c.p.id); mm.progress = mm.total; room.tick(); ok(!room.missions.active.has(c.p.id), 'pirates1 finishes when kills reached (speed bonus path runs without error)'); }
 { const { room, c } = mk('streak'); const g0 = []; c.p.gold = 0; for (let i = 0; i < 3; i++) { const e = room.spawnAI('pirate_skiff', 'pirate', 300 + i * 40, 2200 - 400, { patrolR: 100 }); room.applyDamage(e, c.ship, 1e9, 'kinetic', 9999, { x: e.s.x, y: 3, z: e.s.z }); room.tick(); } ok(c.streak === 3, 'kill streak counts 3 chained kills (streak=' + c.streak + ')'); }
+{ // campaign: finishing chapters reports progress, last chapter pays the one-time bonus
+  const { CAMPAIGN } = await import('../shared/data.js'); const { room, c } = mk('camp'); const sent = []; c.ws.send = (d) => sent.push(JSON.parse(d)); room.hub.send = (cc, m) => sent.push(m);
+  let last = null; for (const ch of CAMPAIGN.chapters) { room.missions.start(c, ch.m); const mm = room.missions.active.get(c.p.id); if (!mm) { ok(false, 'chapter ' + ch.m + ' starts'); continue; } mm.t = 1; mm.progress = mm.total; room.missions.finish(mm, true); last = sent.filter((x) => x.t === 'missionEnd').pop(); }
+  ok(last?.camp?.n === CAMPAIGN.chapters.length && last.camp.done === 1, 'campaign completes after the last chapter with bonus flag ' + JSON.stringify(last?.camp));
+  const before = c.p.gold; room.missions.start(c, 'mon3'); const m2 = room.missions.active.get(c.p.id); m2.t = 1; m2.progress = 1; room.missions.finish(m2, true); ok(sent.filter((x) => x.t === 'missionEnd').pop().camp.done !== 1, 'campaign bonus is paid only once');
+}
+{ // weekly community hunt pays everyone after 3 monster kills
+  const { room, c } = mk('hunt'); const got = []; room.hub.reward = (cc, r) => got.push(r.reason); for (let i = 0; i < 3; i++) { const mo = room.spawnAI('kraken', 'boss', 0, 2200 - 800, { patrolR: 100 }); room.applyDamage(mo, c.ship, 1e9, 'kinetic', 9999, { x: mo.s.x, y: 3, z: mo.s.z }); room.tick(); }
+  ok(room.huntEv?.kills >= 3 && got.filter((r) => r === 'hunt_event').length === 1, 'weekly hunt pays once at 3 kills (' + room.huntEv?.kills + ')');
+}
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
