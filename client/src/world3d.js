@@ -34,7 +34,7 @@ export class World {
     this.uniforms = {
       uTime: { value: 0 }, uCenter: { value: new THREE.Vector3() }, uCam: { value: new THREE.Vector3() }, uW: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] }, uS: { value: [9.5, 7, 5, 3.5] },
       uSunDir: { value: this.sunDir }, uSunCol: { value: new THREE.Color(1, 0.95, 0.85) }, uTop: { value: new THREE.Color(0.2, 0.45, 0.85) }, uHor: { value: new THREE.Color(0.62, 0.78, 0.92) },
-      uFogCol: { value: new THREE.Color(0.6, 0.72, 0.85) }, uFogDen: { value: 0.00035 }, uNight: { value: 0 }, uFoam: { value: 0.3 }, uFlash: { value: 0 }, uAmp: { value: 1 }, uTide: { value: 0 }, uCold: { value: 0 }, uRg: { value: new THREE.Vector4(0, 0, 1, 0) }, uRg2: { value: new THREE.Vector3(-1e6, 0, 700) }, uStorm: { value: 0 }, uCloud: { value: 0.3 }, uWind: { value: new THREE.Vector2(1, 0) },
+      uFogCol: { value: new THREE.Color(0.6, 0.72, 0.85) }, uIslO: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uFogDen: { value: 0.00035 }, uNight: { value: 0 }, uFoam: { value: 0.3 }, uFlash: { value: 0 }, uAmp: { value: 1 }, uTide: { value: 0 }, uCold: { value: 0 }, uRg: { value: new THREE.Vector4(0, 0, 1, 0) }, uRg2: { value: new THREE.Vector3(-1e6, 0, 700) }, uStorm: { value: 0 }, uCloud: { value: 0.3 }, uWind: { value: new THREE.Vector2(1, 0) },
     };
     this.buildSky(); this.buildOcean(); this.buildLights(); this.buildIslands(); this.buildGlbScenery(); this.marine = Perf.on ? null : new Marine(this, this.q); this.buildRain(); this.buildFloes(); this.buildSeafloor(); this.uw = new Underwater(this); this.floor.visible = false; if (!Perf.on) this.buildAurora(); this.buildBorder();
     this.scene.fog = new THREE.FogExp2(0x9fb8cc, 0.00035);
@@ -94,7 +94,7 @@ export class World {
           for(int i=0;i<4;i++){ float ph = uW[i].z * (dot(w.xz, uW[i].xy) - uS[i] * uTime); h += uW[i].w * sin(ph); g += uW[i].w * uW[i].z * cos(ph) * uW[i].xy; }
           if (uRg2.y > 0.01) { vec2 rp = w.xz - uRg.xy; float pr = dot(rp, uRg.zw), lt = dot(rp, vec2(-uRg.w, uRg.z)); float e = (pr - uRg2.x) / 60.; float l = lt / uRg2.z; float rg = uRg2.y * exp(-e * e - l * l * l * l); h += rg; g += rg * (-2. * e / 60.) * uRg.zw; }
           w.y = h + uTide; vN = normalize(vec3(-g.x, 1., -g.y)); vWorld = w; vH = h; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }`,
-      fragmentShader: `varying vec3 vWorld; varying vec3 vN; varying float vH; uniform float uTime,uNight,uFoam,uFlash,uFogDen,uAmp,uCold; uniform vec3 uCam,uSunDir,uSunCol,uTop,uHor,uFogCol;
+      fragmentShader: `varying vec3 vWorld; varying vec3 vN; varying float vH; uniform float uTime,uNight,uFoam,uFlash,uFogDen,uAmp,uCold; uniform vec3 uCam,uSunDir,uSunCol,uTop,uHor,uFogCol; uniform vec4 uIslO[12];
         ${SKY_FN}
         float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
         float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x), mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x), f.y); }
@@ -108,11 +108,17 @@ export class World {
           float fres = clamp(0.03 + 0.97 * pow(1. - max(dot(N, V), 0.), 4.5), 0., 1.);
           vec3 R = reflect(-V, N); R.y = abs(R.y);
           vec3 sky = skyCol(R, uTop, uHor, uSunDir, uSunCol, uNight);
-          vec3 deep = mix(vec3(0.012, 0.085, 0.165), vec3(0.008, 0.04, 0.085), uCold), shallow = mix(vec3(0.03, 0.30, 0.40), vec3(0.03, 0.15, 0.22), uCold);
+          vec3 deep = mix(vec3(0.008, 0.075, 0.2), vec3(0.008, 0.04, 0.085), uCold), shallow = mix(vec3(0.03, 0.30, 0.40), vec3(0.03, 0.15, 0.22), uCold);
           float k = clamp(0.5 + vH * 0.35 / max(uAmp, 0.3), 0., 1.);
           vec3 body = mix(deep, shallow, k * 0.8) * (0.25 + 0.75 * clamp(uSunDir.y * 1.5 + 0.35, 0., 1.)) * (1. - uNight * 0.42);
           body += vec3(0.0, 0.12, 0.1) * pow(max(dot(N, uSunDir), 0.), 2.) * clamp(uSunDir.y, 0., 1.);  // subsurface scatter
-          vec3 col = mix(body, sky, fres);
+          { float sh = 0.; for (int i = 0; i < 12; i++) { vec4 I = uIslO[i]; if (I.z < 1.) continue; sh = max(sh, 1. - smoothstep(I.z * 0.9, I.z * 3.4, length(vWorld.xz - I.xy))); }
+            float sunK = 0.3 + 0.7 * clamp(uSunDir.y * 1.5 + 0.35, 0., 1.); float bed = vn(p * 0.045 + 3.) * 0.6 + vn(p * 0.2) * 0.4;
+            vec3 lag = mix(vec3(0.02, 0.42, 0.58), vec3(0.16, 0.80, 0.76), smoothstep(0.35, 0.95, sh));      // turquoise lagoon
+            lag = mix(lag, vec3(0.42, 0.86, 0.72), smoothstep(0.8, 1., sh) * smoothstep(0.35, 0.7, bed));      // pale sand flats
+            lag = mix(lag, vec3(0.03, 0.32, 0.36), smoothstep(0.5, 0.75, bed) * smoothstep(0.3, 0.8, sh) * 0.6); // dark reef patches
+            body = mix(body, lag * sunK * (1. - uNight * 0.55), sh * 0.9 * (1. - uCold)); }
+          vec3 col = mix(body, sky, fres * 0.9);
           float spec = pow(max(dot(R, uSunDir), 0.), 700.) * 5.; col += uSunCol * spec * (1. - uNight * 0.8);
           float glit = smoothstep(0.80, 0.92, vn(p * 5. + uTime * 1.3) * 0.55 + vn(p * 11. - uTime * 1.7) * 0.45); col += uSunCol * pow(max(dot(R, uSunDir), 0.), 60.) * glit * 3.2 * lod * (1. - uNight * 0.85);   // sun glitter
           float spec2 = pow(max(dot(R, -uSunDir * vec3(1.,-1.,1.)), 0.), 500.) * uNight * 1.2; col += vec3(0.5,0.6,0.9) * spec2;
@@ -360,8 +366,9 @@ export class World {
     this.sky.position.copy(cam.position); this.envSky.position.set(0, 0, 0);
     // underwater mode
     const under = cam.position.y < 0.15; if (under !== this.underwater) { this.underwater = under; this.sky.visible = !under; this.ocean.visible = !under; this.floor.visible = false; this.scene.background = under ? new THREE.Color(0x06324a) : null; document.body.classList.toggle('underwater', under); }
+    if (!under) { this.islT = (this.islT || 0) - dt; if (this.islT <= 0) { this.islT = 0.5; const l = this.islNear || (this.islNear = ISLANDS.filter((i) => !['berg', 'oil'].includes(i.kind))); const s = l.map((i) => [Math.hypot(i.x - cam.position.x, i.z - cam.position.z) - i.r * 3.4, i]).sort((a, b) => a[0] - b[0]).slice(0, 12); U.uIslO.value.forEach((v, k) => { const i = s[k]?.[1]; if (i) v.set(i.x, i.z, i.r, 0); else v.set(0, 0, 0, 0); }); } }
     const uwi = this.uw.update(dt, t, cam, under, lw);
-    if (under && uwi) { this.scene.background.copy(uwi.fogCol); this.scene.fog.color.copy(uwi.fogCol); this.scene.fog.density = uwi.den; this.sun.intensity *= 0.35 + 0.2 * (1 - uwi.dk); }
+    if (under && uwi) { this.scene.background.copy(uwi.fogCol); this.scene.fog.color.copy(uwi.fogCol); this.scene.fog.density = uwi.den; this.sun.intensity *= 0.35 + 0.2 * (1 - uwi.dk); this.hemi.intensity = (0.9 + 0.5 * (1 - uwi.dk)) * (0.25 + 0.75 * uwi.day); this.hemi.color.setRGB(0.55, 0.85, 1); this.hemi.groundColor.setRGB(0.22, 0.5, 0.58); }
     // rain
     const rainK = lw.rain; if (this.rainN) {
       this.rain.visible = rainK > 0.05 && !under; const cold = lw.cold; this.rain.material.opacity = (0.2 + rainK * 0.45) * (1 - cold * 0.25); this.rain.material.color.setRGB(0.67 + 0.33 * cold, 0.77 + 0.23 * cold, 0.85 + 0.15 * cold);

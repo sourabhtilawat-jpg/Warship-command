@@ -291,6 +291,7 @@ export class Game {
     // -- projectiles
     this.updateProjs(dt);
     // -- world / fx / audio
+    if (window.__camDebug) { const D = window.__camDebug; cam.position.set(D.x, D.y, D.z); cam.lookAt(D.lx, D.ly, D.lz); } // test hook for screenshots
     const info = this.world.update(sd, this.t, cam, w, w.tod); this.renderer.toneMappingExposure = 0.95 + 0.55 * info.night; /* brighter night: moonlit sea and ships stay readable */ this.fx.update(sd, cam.position); this.envFx(sd, cam, S, lw, w);
     if (this.fx.shake > 0) { const k = this.fx.shake * 0.5 * (this.settings.shake ?? 1); cam.position.x += (Math.random() - 0.5) * k; cam.position.y += (Math.random() - 0.5) * k; cam.position.z += (Math.random() - 0.5) * k; }
     Audio.listener(cam.position, cam.getWorldDirection(tmpV)); this.ambT -= dt;
