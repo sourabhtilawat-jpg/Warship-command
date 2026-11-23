@@ -33,6 +33,8 @@ console.log('— ElevenLabs samples');
   ok(v.n === 19, '19 voice lines decoded (' + v.n + ')'); ok(v.min > 1.5 && v.max < 4.6, 'line lengths sane ' + v.min.toFixed(1) + '–' + v.max.toFixed(1) + ' s');
   ok(v.first === true && v.again === false, 'line plays once, cooldown blocks repeat'); ok(v.dmg === true && v.low === false && v.urgent === true, 'low-priority line does not talk over another; urgent one interrupts');
   ok(v.pend === false, 'unknown line is skipped without error'); ok(v.off === false && v.on === true, 'Settings toggle disables / re-enables callouts');
+  { const r = await p.evaluate(async () => { const A = window.__wc.Audio; A.voiceDuck(0.5); const d = A.sfxG.gain.value; await new Promise((x) => setTimeout(x, 3500)); A.unduck(); await new Promise((x) => setTimeout(x, 800)); return { d, after: A.sfxG.gain.value, vol: A.vol.sfx, ducked: A.ducked, finite: Number.isFinite(A.sfxG.gain.value) && Number.isFinite(A.genG.gain.value) }; });
+    ok(r.finite && Math.abs(r.after - r.vol) < 0.05 && !r.ducked, 'effects volume fully returns after a voice line (never stuck muted): ' + JSON.stringify(r)); }
   const before = await p.evaluate(() => 0); await p.evaluate(() => { window.__wc.Audio.sfx('horn', null, 1); window.__wc.Audio.sfx('expl', { x: 10, y: 5, z: 10 }, 2, 500); window.__wc.Audio.updateAmbient({ speedFrac: 0.5, wind: 0.5, rain: 0, sea: 0.5, bliz: 0.5 }); }); await sleep(500);
   ok(errs.length === 0, 'no page errors with samples' + (errs[0] ? ': ' + errs[0] : '')); await ctx.close(); }
 await b.close(); console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

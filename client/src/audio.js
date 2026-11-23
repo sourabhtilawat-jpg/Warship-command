@@ -13,7 +13,7 @@ export const Audio = {
     const wake = () => { if (this.ctx && this.ctx.state !== 'running' && this.ctx.state !== 'closed') this.ctx.resume?.().catch?.(() => {}); };
     c.onstatechange = () => { this.lastState = c.state; wake(); };
     for (const ev of ['pointerdown', 'touchstart', 'keydown']) addEventListener(ev, wake, { passive: true });
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); }); this.wakeTimer = setInterval(() => { wake(); const c2 = this.ctx; if (!c2 || c2.state !== 'running' || document.hidden) { this._ct = -1; return; } if (this._ct === c2.currentTime) { this._frozen = (this._frozen || 0) + 1; if (this._frozen >= 2) { this._frozen = 0; c2.suspend().then(() => c2.resume()).catch(() => {}); } } else this._frozen = 0; this._ct = c2.currentTime; }, 1500);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); }); this.wakeTimer = setInterval(() => { wake(); this.unduck(); const c2 = this.ctx; if (!c2 || c2.state !== 'running' || document.hidden) { this._ct = -1; return; } if (this._ct === c2.currentTime) { this._frozen = (this._frozen || 0) + 1; if (this._frozen >= 2) { this._frozen = 0; c2.suspend().then(() => c2.resume()).catch(() => {}); } } else this._frozen = 0; this._ct = c2.currentTime; }, 1500);
     this.master = c.createGain(); { const lim = c.createDynamicsCompressor(); lim.threshold.value = -8; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.15; this.master.connect(lim); lim.connect(c.destination); } // limiter: recordings clipped at 0 dBFS
     this.sfxG = c.createGain(); this.sfxG.connect(this.master); this.voxG = c.createGain(); this.voxG.connect(c.destination); /* voice bypasses the -8 dB master limiter so loud explosions can't pump or smear the officer's lines */
     this.musG = c.createGain(); this.musG.connect(this.master); this.genG = c.createGain(); this.genG.connect(this.musG);   // genG = generative ambient music (ducked under the film themes)
@@ -143,12 +143,16 @@ export const Audio = {
     el.addEventListener('ended', () => { T.on = false; T.want = false; this.duck(); }); T.el = el; return el;
   },
   themeVol(name) { return Math.min(1, ({ sail: 0.75, battle: 0.9 }[name] || 0.75) * this.vol.music * this.vol.master); },
-  voiceDuck(secs) { // lower music + effects while a bridge-officer line plays so the voice stays clear
-    if (!this.ctx) return; const c = this.ctx, t = c.currentTime;
-    for (const n of ['sail', 'battle']) { const T = this.th[n]; if (T.on && T.el && !T.ramp?.active) T.el.volume = this.themeVol(n) * 0.22; }
-    this.sfxG.gain.cancelScheduledValues(t); this.sfxG.gain.setTargetAtTime(this.vol.sfx * 0.3, t, 0.05);
-    this.genG.gain.setTargetAtTime(0.05, t, 0.1);
-    clearTimeout(this._vdT); this._vdT = setTimeout(() => { const t2 = this.ctx.currentTime; this.sfxG.gain.setTargetAtTime(this.vol.sfx, t2, 0.25); this.duck(); this.refreshThemes(); }, secs * 1000 + 150);
+  voiceDuck(secs) { // lower music + effects while a bridge-officer line plays. Restore is scheduled on the AUDIO clock (timers get frozen when the app is backgrounded, which used to leave the game muted) and re-checked by the watchdog.
+    if (!this.ctx) return; const c = this.ctx, t = c.currentTime, end = t + secs + 0.15, sfx = Number.isFinite(this.vol.sfx) ? this.vol.sfx : 0.9;
+    this.duckUntil = end; this.ducked = true;
+    for (const n of ['sail', 'battle']) { const T = this.th[n]; if (T.on && T.el) { try { T.el.volume = this.themeVol(n) * 0.3; } catch { /* ignore */ } } }
+    this.sfxG.gain.cancelScheduledValues(t); this.sfxG.gain.setTargetAtTime(sfx * 0.35, t, 0.05); this.sfxG.gain.setTargetAtTime(sfx, end, 0.25);
+    this.genG.gain.cancelScheduledValues(t); this.genG.gain.setTargetAtTime(0.05, t, 0.1); this.genG.gain.setTargetAtTime((this.th.sail.on || this.th.battle.on) ? 0.1 : 1, end, 0.6);
+  },
+  unduck() { // watchdog: called every second; guarantees nothing stays ducked/muted after the line is over
+    if (!this.ctx || !this.ducked || this.ctx.currentTime < (this.duckUntil || 0) + 0.3) return; this.ducked = false;
+    const sfx = Number.isFinite(this.vol.sfx) ? this.vol.sfx : 0.9; this.sfxG.gain.cancelScheduledValues(this.ctx.currentTime); this.sfxG.gain.setTargetAtTime(sfx, this.ctx.currentTime, 0.1); this.duck(); this.refreshThemes();
   },
   dip() { for (const n of ['sail', 'battle']) { const T = this.th[n]; if (T.on && T.el && !T.ramp?.active) T.el.volume = this.themeVol(n) * 0.5; } clearTimeout(this._dipT); this._dipT = setTimeout(() => this.refreshThemes(), 650); }, // music ducks under big bangs so effects stay audible
   themeRamp(name, to, secs, done) { // JS volume ramp (element.volume)
