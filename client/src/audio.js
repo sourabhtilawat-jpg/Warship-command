@@ -14,7 +14,7 @@ export const Audio = {
     c.onstatechange = () => { this.lastState = c.state; wake(); };
     for (const ev of ['pointerdown', 'touchstart', 'keydown']) addEventListener(ev, wake, { passive: true });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); }); this.wakeTimer = setInterval(() => { wake(); this.unduck(); const c2 = this.ctx; if (!c2 || c2.state !== 'running' || document.hidden) { this._ct = -1; return; } if (this._ct === c2.currentTime) { this._frozen = (this._frozen || 0) + 1; if (this._frozen >= 2) { this._frozen = 0; c2.suspend().then(() => c2.resume()).catch(() => {}); } } else this._frozen = 0; this._ct = c2.currentTime; }, 1500);
-    this.master = c.createGain(); { const lim = c.createDynamicsCompressor(); lim.threshold.value = -8; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.15; this.master.connect(lim); lim.connect(c.destination); } // limiter: recordings clipped at 0 dBFS
+    this.master = c.createGain(); { const lim = c.createDynamicsCompressor(); lim.threshold.value = -8; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.15; const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 110; hp.Q.value = 0.6; this.master.connect(hp); hp.connect(lim); lim.connect(c.destination); } // 110 Hz high-pass: phone speakers can't reproduce deep bass, they just buzz (the 'disturbance' in the screen recording was a 55/110/166 Hz engine hum = 70% of all energy) // limiter: recordings clipped at 0 dBFS
     this.sfxG = c.createGain(); this.sfxG.connect(this.master); this.voxG = c.createGain(); this.voxG.connect(c.destination); /* voice bypasses the -8 dB master limiter so loud explosions can't pump or smear the officer's lines */
     this.musG = c.createGain(); this.musG.connect(this.master); this.genG = c.createGain(); this.genG.connect(this.musG);   // genG = generative ambient music (ducked under the film themes)
     this.voiceG = c.createGain(); this.voiceG.connect(this.master);
@@ -43,8 +43,8 @@ export const Audio = {
   src(type = 'white', loop = true) { const s = this.ctx.createBufferSource(); s.buffer = this.noise[type]; s.loop = loop; return s; },
   startAmbient() {
     const c = this.ctx; const mk = (type, ftype, f, q = 0.7) => { const s = this.src(type), fl = c.createBiquadFilter(), g = c.createGain(); fl.type = ftype; fl.frequency.value = f; fl.Q.value = q; g.gain.value = 0; s.connect(fl); fl.connect(g); g.connect(this.sfxG); s.start(); return { g, fl }; };
-    const ocean = mk('brown', 'lowpass', 500), wind = mk('pink', 'bandpass', 600, 0.5), rain = mk('pink', 'bandpass', 2600, 0.35), engine = mk('brown', 'lowpass', 140);
-    const o1 = c.createOscillator(), o2 = c.createOscillator(), og = c.createGain(); o1.type = 'sawtooth'; o2.type = 'square'; og.gain.value = 0; const ofl = c.createBiquadFilter(); ofl.type = 'lowpass'; ofl.frequency.value = 200;
+    const ocean = mk('brown', 'lowpass', 500), wind = mk('pink', 'bandpass', 600, 0.5), rain = mk('pink', 'bandpass', 2600, 0.35), engine = mk('brown', 'bandpass', 260, 0.7);
+    const o1 = c.createOscillator(), o2 = c.createOscillator(), og = c.createGain(); o1.type = 'triangle'; o2.type = 'sine'; og.gain.value = 0; const ofl = c.createBiquadFilter(); ofl.type = 'lowpass'; ofl.frequency.value = 200;
     o1.connect(ofl); o2.connect(ofl); ofl.connect(og); og.connect(this.sfxG); o1.start(); o2.start();
     const alarm = c.createOscillator(), ag = c.createGain(); alarm.type = 'square'; alarm.frequency.value = 520; ag.gain.value = 0; alarm.connect(ag); ag.connect(this.sfxG); alarm.start();
     this.amb = { ocean, wind, rain, engine, o1, o2, og, alarm, ag };
@@ -59,8 +59,8 @@ export const Audio = {
     A.rain.g.gain.setTargetAtTime(s.rain * 0.035 * uw, t, k); // rain was masking everything: ~1/3 of the old level
     if (A.s_ocean) A.s_ocean.gain.setTargetAtTime((0.10 + 0.30 * s.sea) * (s.underwater ? 0.4 : 1), t, k);
     if (A.s_wind) A.s_wind.gain.setTargetAtTime((0.03 + 0.22 * s.wind + 0.25 * bz) * uw, t, k);
-    const sf = Math.abs(s.speedFrac); A.engine.g.gain.setTargetAtTime(0.25 + 0.5 * sf, t, k); A.engine.fl.frequency.setTargetAtTime(90 + 200 * sf, t, k);
-    const base = s.engineBase || 40; A.o1.frequency.setTargetAtTime(base * (1 + sf * 1.6), t, 0.2); A.o2.frequency.setTargetAtTime(base * 0.5 * (1 + sf * 1.6), t, 0.2); A.og.gain.setTargetAtTime(0.03 + 0.06 * sf, t, k);
+    const sf = Math.abs(s.speedFrac); A.engine.g.gain.setTargetAtTime(0.07 + 0.16 * sf, t, k); A.engine.fl.frequency.setTargetAtTime(220 + 320 * sf, t, k);
+    const base = Math.max(75, s.engineBase || 40); A.o1.frequency.setTargetAtTime(base * (1 + sf * 1.6), t, 0.2); A.o2.frequency.setTargetAtTime(base * 0.5 * (1 + sf * 1.6), t, 0.2); A.og.gain.setTargetAtTime(0.008 + 0.018 * sf, t, k);
     A.ag.gain.setTargetAtTime(s.lowHp ? 0.04 : 0, t, 0.05); if (s.lowHp) A.alarm.frequency.setValueAtTime(Math.floor(t * 2.5) % 2 ? 520 : 390, t);
   },
   listener(p, fwd) { // camera position/orientation
