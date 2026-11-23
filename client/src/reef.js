@@ -37,21 +37,36 @@ function weedGeo() {
   const parts = []; for (let i = 0; i < 6; i++) { const g = new THREE.PlaneGeometry(0.16, 1, 1, 4); g.translate(0, 0.5, 0); const p = g.attributes.position; for (let k = 0; k < p.count; k++) p.setX(k, p.getX(k) * (1 - p.getY(k) * 0.85)); g.rotateY(i * 1.05); g.translate(Math.cos(i * 2.4) * 0.12, 0, Math.sin(i * 2.4) * 0.12); parts.push(prep(g)); }
   return mergeGeometries(parts);
 }
+const CAUS_FRAG = `uniform float uTime; uniform float uCaus; varying vec3 vWp;
+float cz(vec2 p){ vec2 q = p; float a = 0.; for (int i = 0; i < 3; i++) { q += vec2(sin(q.y * 1.3 + uTime * 0.9), cos(q.x * 1.1 - uTime * 0.7)) * 0.55; a += abs(sin(q.x * 1.6) * sin(q.y * 1.8)); } return pow(1. - clamp(a / 2.2, 0., 1.), 3.); }`;
+function anemoneGeo() {
+  const parts = []; for (let i = 0; i < 34; i++) { const a = i * 2.4, rr = 0.08 + (i % 5) * 0.06, h = 0.5 + (i % 4) * 0.12, g = new THREE.CylinderGeometry(0.012, 0.045, h, 4, 1); g.translate(0, h / 2, 0); g.rotateZ(0.2 + rr * 1.6); g.rotateY(a); g.translate(Math.cos(a) * rr, 0, Math.sin(a) * rr); parts.push(prep(g)); }
+  const base = new THREE.CylinderGeometry(0.34, 0.4, 0.2, 10, 1); base.translate(0, 0.08, 0); parts.push(prep(base)); return mergeGeometries(parts);
+}
 const lam = (o = {}) => new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0, ...o });
 
 export class Reef {
   constructor(uw, q) {
     this.uw = uw; this.q = q; this.group = new THREE.Group(); this.group.name = 'reef'; uw.group.add(this.group);
-    this.uTime = { value: 0 }; this.built = null; this.dm = new THREE.Object3D(); this.col = new THREE.Color();
+    this.uTime = { value: 0 }; this.uCaus = { value: 1 }; this.built = null; this.dm = new THREE.Object3D(); this.col = new THREE.Color();
     const k = q >= 2 ? 1 : 0.55; const cap = (n) => Math.round(n * k);
     const mk = (name, geo, mat, n) => { const m = new THREE.InstancedMesh(geo, mat, n); m.frustumCulled = false; m.count = 0; m.name = name; m.setColorAt(0, new THREE.Color(1, 1, 1)); this.group.add(m); return m; };
-    const coral = () => lam({ roughness: 0.7, emissive: 0x05121a });
+    const coral = () => this.caus(lam({ roughness: 0.7, emissive: 0x20c0d0, emissiveIntensity: 0.02 }));
     this.T = {
       branch: mk('branch', branching(), coral(), cap(1100)), brain: mk('brain', boulder(2, 0.62, true), coral(), cap(800)), table: mk('table', table(), coral(), cap(380)),
-      tube: mk('tube', tubes(), lam({ side: THREE.DoubleSide, emissive: 0x05121a }), cap(500)), stone: mk('stone', boulder(1, 0.7, false), lam({ roughness: 1 }), cap(260)),
+      tube: mk('tube', tubes(), this.caus(lam({ side: THREE.DoubleSide, emissive: 0x20c0d0, emissiveIntensity: 0.02 })), cap(500)), stone: mk('stone', boulder(1, 0.7, false), this.caus(lam({ roughness: 1 })), cap(260)),
+      anem: mk('anem', anemoneGeo(), this.swayMat(lam({ roughness: 0.6, emissive: 0x401030, emissiveIntensity: 0.25 })), cap(260)),
       grass: mk('grass', weedGeo(), this.swayMat(lam({ side: THREE.DoubleSide, roughness: 0.9 })), cap(2200)), kelp: mk('kelp', weedGeo(), this.swayMat(lam({ side: THREE.DoubleSide, roughness: 0.9 })), cap(160)),
     };
     this.R = q >= 2 ? 150 : 100; this.life = []; this.buildLife();
+  }
+  caus(m) {
+    m.onBeforeCompile = (sh) => { sh.uniforms.uTime = this.uTime; sh.uniforms.uCaus = this.uCaus;
+      sh.vertexShader = 'varying vec3 vWp;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vWp = (modelMatrix * (instanceMatrix * vec4(transformed, 1.))).xyz;');
+      sh.fragmentShader = CAUS_FRAG + '\n' + sh.fragmentShader.replace('#include <dithering_fragment>', `{ vec3 wn = inverseTransformDirection(normal, viewMatrix); float up = clamp(wn.y * 0.6 + 0.5, 0., 1.); float fade = exp(-length(vViewPosition) * 0.011) * (0.35 + 0.65 * smoothstep(-70., -3., vWp.y));
+        gl_FragColor.rgb += vec3(0.55, 0.95, 1.0) * cz(vWp.xz * 0.5 + vWp.y * 0.12) * up * uCaus * fade * 0.9; }
+      #include <dithering_fragment>`); };
+    return m;
   }
   swayMat(m) {
     m.onBeforeCompile = (sh) => { sh.uniforms.uTime = this.uTime; sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', `vec3 transformed = vec3(position); float sw = position.y; float ph = instanceMatrix[3].x * 0.7 + instanceMatrix[3].z * 0.5;
@@ -78,6 +93,7 @@ export class Reef {
         } else if (r2 < 1.3 * (1 - reef * 0.8) * ss(0.1, 0.35, sh) && y > -45) {
           if (y < -11 && patch < 0.42 && h21(x + 9, z) < 0.35) put('kelp', x, y, z, 1.4, 7 + h21(x, z * 2) * 6, KELP); else put('grass', x, y, z, 1.6 + h21(z, x * 2) * 1.4, 1.8 + h21(x * 2, z) * 1.6, GREEN);
         }
+        if (reef > 0.3 && h21(x * 1.9 + 2, z * 0.8) < 0.1) put('anem', x, y, z, 2 + h21(x, z) * 2, 2 + h21(z, x) * 2, [[.95, .45, .7], [.7, .5, .95], [.5, .9, .6], [1, .7, .4]]);
         if (h21(x * 0.9 + 5, z * 1.9) < 0.07) { const s = 1.2 + h21(x, z) * 4; put('stone', x, y, z, s, s * 0.8, STONE); }
       }
     }
@@ -95,7 +111,7 @@ export class Reef {
       made.scene.scale.multiplyScalar(s); o.rotation.order = 'YZX'; o.add(made.scene); o.visible = false; this.group.add(o);
       const mixer = new THREE.AnimationMixer(made.scene); for (const c of made.clips) { const a = mixer.clipAction(c); a.play(); a.time = rnd(0, c.duration); a.timeScale = rnd(0.9, 1.2); }
       this.life.push({ kind, o, mixer, ...extra(), placed: false }); } };
-    glb('fish', 1.5, hi ? 18 : 8, () => ({ r: rnd(5, 16), a: rnd(0, 6.28), w: rnd(0.12, 0.3) * (Math.random() < 0.5 ? -1 : 1), hy: rnd(2, 7), reef: true }));
+    glb('fish', 1.5, hi ? 30 : 10, () => ({ r: rnd(5, 16), a: rnd(0, 6.28), w: rnd(0.12, 0.3) * (Math.random() < 0.5 ? -1 : 1), hy: rnd(2, 7), reef: true }));
     glb('shark', 8, hi ? 2 : 1, () => ({ r: rnd(70, 110), a: rnd(0, 6.28), w: rnd(0.025, 0.04), hy: 0 }));
     for (let i = 0; i < (hi ? 3 : 1); i++) this.addTurtle();
     for (let i = 0; i < (hi ? 2 : 1); i++) this.addRay();
@@ -144,7 +160,7 @@ export class Reef {
   update(dt, t, cam, day) {
     this.uTime.value = t; const cp = cam.position;
     if (!this.built || this.built.v !== this.uw.islVer || Math.hypot(cp.x - this.built.x, cp.z - this.built.z) > 35) this.rebuild(cp.x, cp.z);
-    const mood = 0.55 + 0.45 * day; for (const k of ['branch', 'brain', 'table', 'tube']) this.T[k].material.emissiveIntensity = 0.6 + 0.8 * (1 - day);
+    this.uCaus.value = 0.25 + 0.75 * day; for (const k of ['branch', 'brain', 'table', 'tube']) this.T[k].material.emissiveIntensity = 0.02 + 0.55 * (1 - day);
     for (const c of this.life) {
       const far = c.placed && Math.hypot(c.o.position.x - cp.x, c.o.position.z - cp.z) > (c.kind === 'octo' ? 190 : 260);
       if (!c.placed || far) {

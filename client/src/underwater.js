@@ -72,12 +72,12 @@ export class Underwater {
   }
   // ---- sun shafts
   buildRays(q) {
-    const n = q >= 2 ? 22 : 10; this.rays = [];
+    const n = q >= 2 ? 36 : 14; this.rays = [];
     const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false, uniforms: { ...this.shared, uI: { value: 1 } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
       fragmentShader: `varying vec2 vUv; uniform float uTime, uI; uniform vec3 uSunCol; uniform float uDay;
         void main(){ float x = abs(vUv.x - 0.5) * 2.; float edge = pow(clamp(1. - x, 0., 1.), 2.2); float along = pow(clamp(vUv.y, 0., 1.), 1.5); float fl = 0.75 + 0.25 * sin(uTime * 0.9 + vUv.y * 5. + gl_FragCoord.x * 0.0);
-          gl_FragColor = vec4(uSunCol * vec3(0.55, 0.95, 1.0) * edge * along * fl * uI * uDay * 0.35, 1.); }` });
+          gl_FragColor = vec4(uSunCol * vec3(0.55, 0.95, 1.0) * edge * along * fl * uI * uDay * 0.62, 1.); }` });
     const geo = new THREE.PlaneGeometry(1, 1); geo.translate(0, -0.5, 0);
     for (let i = 0; i < n; i++) { const r = new THREE.Mesh(geo, m); r.frustumCulled = false; r.renderOrder = 3; this.group.add(r); this.rays.push({ m: r, a: Math.random() * 6.283, d: 25 + Math.random() * 190, w: 6 + Math.random() * 16, h: 80 + Math.random() * 90, ph: Math.random() * 6.28, sp: 0.02 + Math.random() * 0.05 }); }
     this.rayMat = m;
