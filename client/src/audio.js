@@ -15,7 +15,7 @@ export const Audio = {
     for (const ev of ['pointerdown', 'touchstart', 'keydown']) addEventListener(ev, wake, { passive: true });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); }); this.wakeTimer = setInterval(() => { wake(); const c2 = this.ctx; if (!c2 || c2.state !== 'running' || document.hidden) { this._ct = -1; return; } if (this._ct === c2.currentTime) { this._frozen = (this._frozen || 0) + 1; if (this._frozen >= 2) { this._frozen = 0; c2.suspend().then(() => c2.resume()).catch(() => {}); } } else this._frozen = 0; this._ct = c2.currentTime; }, 1500);
     this.master = c.createGain(); { const lim = c.createDynamicsCompressor(); lim.threshold.value = -8; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.15; this.master.connect(lim); lim.connect(c.destination); } // limiter: recordings clipped at 0 dBFS
-    this.sfxG = c.createGain(); this.sfxG.connect(this.master); this.voxG = c.createGain(); this.voxG.connect(this.master);
+    this.sfxG = c.createGain(); this.sfxG.connect(this.master); this.voxG = c.createGain(); this.voxG.connect(c.destination); /* voice bypasses the -8 dB master limiter so loud explosions can't pump or smear the officer's lines */
     this.musG = c.createGain(); this.musG.connect(this.master); this.genG = c.createGain(); this.genG.connect(this.musG);   // genG = generative ambient music (ducked under the film themes)
     this.voiceG = c.createGain(); this.voiceG.connect(this.master);
     const comp = c.createDynamicsCompressor(); comp.connect(this.sfxG); this.bus = comp;
