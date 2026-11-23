@@ -12,12 +12,11 @@ await p.waitForSelector('.modal', { state: 'detached' }).catch(() => {}); await 
 await p.evaluate(() => window.__wc.api('/ships/select', { shipId: 'shadow' }).catch(() => {})); await p.tap('#d-go'); await p.waitForFunction(() => window.__wc?.game?.ready, null, { timeout: 90000 }); await sleep(2500);
 console.log(await p.evaluate(() => { const g = window.__wc.game; return JSON.stringify({ me: Object.keys(g.me).slice(0, 30), st: g.me.st && Object.keys(g.me.st).slice(0, 30), pos: [g.me.x, g.me.z, g.me.st?.x, g.me.st?.z, g.me.you?.x] }); }));
 await p.screenshot({ path: 'tests/shots/uw_surface.png' });
-// monster attack stage: sea serpent + ghost leviathan firing breath at a ship, then a body strike
-await p.evaluate(() => { const G = window.__wc.game, D = window.__wcDbg, mk = (id, x, z, hdg) => { const def = G.defOf(id), m = D.buildShip(def); m.root.position.set(x, 0, z); m.root.rotation.y = -hdg; G.scene.add(m.root); return { def, mesh: m, x, z, h: hdg, last: {}, dead: false, id: 0 }; };
-  window.__mon = [mk('sea_serpent', 700, 2900, -Math.PI / 2), mk('abyssal_angler', 650, 2560, -Math.PI / 2)]; window.__mon.forEach((E) => { E.mesh.parts.monster && 0; });
-  const loop = () => { for (const E of window.__mon) D.animateShip(E.mesh, 0.05, G.t, { spd: 5, cam: G.camera.position }); requestAnimationFrame(loop); }; loop();
-  window.__fire = () => { const E = window.__mon[0]; G.mfx.beam({ id: 0, x: E.x - Math.sin(1.5708) * 0 - 140, y: 26, z: E.z, tx: 150, tz: 2900, n: 3 }, E); const E2 = window.__mon[1]; E2.mesh.parts.monster.atk = { kind: 'melee', t0: G.t, dur: 1.2 }; }; });
-const mviews = [['u1', 600, -10, 3040, 700, -2, 2900], ['m1', 330, 55, 3180, 560, 24, 2900], ['m2', 420, 40, 3100, 520, 24, 2900]];
-for (const [n, x, y, z, lx, ly, lz] of mviews) { await p.evaluate((v) => { window.__camDebug = v; }, { x, y, z, lx, ly, lz }); for (let k = 0; k < 4; k++) { await p.evaluate(() => window.__fire()); await sleep(1500); await p.screenshot({ path: `tests/shots/mon_${n}_${k}.png` }); } }
-const info = await p.evaluate(() => { return { beams: window.__wc.game.mfx.beams.length }; });
-console.log(JSON.stringify(info)); console.log('errors', errs.slice(0, 5)); await b.close(); process.exit(0);
+// gallery: all five monsters side by side, two close-ups each (surface, and from the water)
+await p.evaluate(() => { const G = window.__wc.game, D = window.__wcDbg; window.__mon = ['sea_serpent', 'kraken', 'abyssal_angler', 'titan_crab', 'ghost_leviathan'].map((id, i) => { const def = G.defOf(id), m = D.buildShip(def), x = 1500 + i * 1200, z = 2900; m.root.position.set(x, 0, z); G.scene.add(m.root); return { id, def, mesh: m, x, z }; });
+  const loop = () => { for (const E of window.__mon) D.animateShip(E.mesh, 0.05, G.t, { spd: 5, cam: G.camera.position }); requestAnimationFrame(loop); }; loop(); });
+const ids = ['sea_serpent', 'kraken', 'abyssal_angler', 'titan_crab', 'ghost_leviathan'];
+for (let i = 0; i < 5; i++) { const x = 1500 + i * 1200, z = 2900, L = await p.evaluate((id) => window.__wc.game.defOf(id).len, ids[i]);
+  const vs = [['a', x - L * 0.2, Math.max(14, L * 0.1), z + L * 1.0, x, L * 0.1, z], ['b', x + L * 0.45, -9, z + L * 0.55, x, L * 0.03, z]];
+  for (const [n, cx, cy, cz, lx, ly, lz] of vs) { await p.evaluate((v) => { window.__camDebug = v; }, { x: cx, y: cy, z: cz, lx, ly, lz }); await sleep(1800); await p.screenshot({ path: `tests/shots/gal_${ids[i]}_${n}.png` }); } }
+console.log('errors', errs.slice(0, 5)); await b.close(); process.exit(0);
