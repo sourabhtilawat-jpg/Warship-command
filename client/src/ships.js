@@ -6,6 +6,7 @@ import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.j
 import { Perf } from './perf.js';
 import { addDetail, navyOf, isNavyPaint } from './ship_detail.js';
 import { slotLoadout } from '../../shared/data.js';
+import { strikePose, monsterColor } from './monsterfx.js';
 import { buildGlbBody, glbKind, mountWeapons, addCrew } from './ship_glb.js';
 import { Models } from './models.js';
 
@@ -206,7 +207,7 @@ function buildMonster(def) {
   // living-skin look: wet clear-coat sheen, 3D mottling, belly-light countershading and a travelling sway through tentacles / body / wings (vertex shader)
   const ext3 = new THREE.Box3().setFromObject(made.scene), sz = ext3.getSize(new THREE.Vector3()), ctr = ext3.getCenter(new THREE.Vector3()), big = Math.max(sz.x, sz.y, sz.z) || 1;
   const SW = { monster_kraken: [0.055, 0.03], monster_serpent: [0.07, 0.035], monster_manta: [0.015, 0.11], monster_crab: [0.012, 0.012], monster_angler: [0.035, 0.02] }[def.monster] || [0.04, 0.02];
-  const uni = { uT: { value: 0 }, uA: { value: big * SW[0] }, uZ: { value: big * SW[1] }, uF: { value: 6.283 / big * 1.6 }, uC: { value: ctr }, uR: { value: Math.max(sz.x, sz.y) * 0.5 || 1 }, uB: { value: ext3.min.z }, uH: { value: sz.z || 1 } };
+  const uni = { uG: { value: 0 }, uGC: { value: new THREE.Color(monsterColor(def.id)) }, uT: { value: 0 }, uA: { value: big * SW[0] }, uZ: { value: big * SW[1] }, uF: { value: 6.283 / big * 1.6 }, uC: { value: ctr }, uR: { value: Math.max(sz.x, sz.y) * 0.5 || 1 }, uB: { value: ext3.min.z }, uH: { value: sz.z || 1 } };
   const matMap = new Map(), skin = (mt, nm) => {
     if (matMap.has(mt)) return matMap.get(mt); const eyeLike = /eye|glow|lure|light/i.test(nm || ''); let out = mt;
     if (!eyeLike && mt.isMeshStandardMaterial) { out = new THREE.MeshPhysicalMaterial({ color: mt.color, map: mt.map, emissive: mt.emissive, emissiveIntensity: mt.emissiveIntensity, flatShading: mt.flatShading, side: mt.side, transparent: mt.transparent, opacity: mt.opacity, vertexColors: mt.vertexColors, name: mt.name }); { const hsl = {}; out.color.getHSL(hsl); out.color.setHSL(hsl.h, Math.min(0.62, hsl.s * 0.75), Math.max(0.1, hsl.l * 0.52)); }   // pastel -> deep, muted creature colours
@@ -221,7 +222,10 @@ function buildMonster(def) {
           float rr = clamp(length(position.xy - uC.xy) / uR, 0.0, 1.0), wv = rr * rr * (0.35 + 0.65 * vH);
           float ph = uT * 1.6 + dot(position, vec3(1.0, 0.7, 1.3)) * uF;
           transformed.x += sin(ph) * uA * wv; transformed.y += cos(ph * 0.83 + 1.7) * uA * wv; transformed.z += sin(ph * 1.1 + 0.6) * uZ * wv;`);
-      if (!eyeLike) sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vH; varying vec3 vP; uniform float uF;')
+      if (!eyeLike) sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vH; varying vec3 vP; uniform float uF, uG, uT; uniform vec3 uGC;')
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+          { float mt2 = sin(vP.x * uF * 2.3) * sin(vP.y * uF * 2.1 + 1.0) * sin(vP.z * uF * 2.7 + 2.0); float spot = smoothstep(0.62, 0.88, mt2) * (0.55 + 0.45 * sin(uT * 2.0 + vP.x * uF * 3.0)); float ridge = smoothstep(0.45, 1.0, vH);
+            totalEmissiveRadiance += uGC * (spot * (0.16 + 1.3 * uG) + ridge * uG * 0.22); }`)
         .replace('#include <color_fragment>', `#include <color_fragment>
           float mot = sin(vP.x * uF * 2.3) * sin(vP.y * uF * 2.1 + 1.0) * sin(vP.z * uF * 2.7 + 2.0);
           diffuseColor.rgb *= mix(0.55, 1.2, vH) * (1.0 + 0.3 * mot);
@@ -380,7 +384,7 @@ export function setUpgrades(ship, up = {}) {
 const _wp = new THREE.Vector3();
 export function animateShip(ship, dt, t, opts = {}) {
   const { parts } = ship; if (ship.mixer && !Perf.on) ship.mixer.update(dt);
-  if (parts.monster) { const M = parts.monster, k = t * 0.9 + M.ph; M.uni.uT.value = t; if (M.foam) { const f = 1 + 0.06 * Math.sin(k * 1.7); M.foam.scale.set((M.fR || ship.def.len * 0.5) * f, 1, (M.fR || ship.def.len * 0.5) * f); M.foam.material.opacity = 0.65 + 0.2 * Math.sin(k * 2.1); M.foam.rotation.y = k * 0.05; } M.tilt.rotation.z = Math.sin(k) * 0.05; M.tilt.rotation.y = Math.sin(k * 0.7) * 0.04; M.tilt.position.y = ship.def.height * (0.12 + 0.05 * Math.sin(k * 1.3)); const br = 1 + 0.018 * Math.sin(t * 2.2 + M.ph); M.wrap.scale.set(1, br, 1); return; }
+  if (parts.monster) { const M = parts.monster, k = t * 0.9 + M.ph; M.uni.uT.value = t; if (M.foam) { const f = 1 + 0.06 * Math.sin(k * 1.7); M.foam.scale.set((M.fR || ship.def.len * 0.5) * f, 1, (M.fR || ship.def.len * 0.5) * f); M.foam.material.opacity = 0.65 + 0.2 * Math.sin(k * 2.1); M.foam.rotation.y = k * 0.05; } const sp = strikePose(M.atk, t); if (M.atk && !sp) M.atk = null; M.uni.uG.value = sp ? sp.glow : Math.max(0, (M.uni.uG.value || 0) - dt * 2); M.wrap.rotation.x = sp ? sp.rear * 0.5 - sp.lunge * 0.28 : 0; M.wrap.position.z = sp ? -sp.lunge * ship.def.len * 0.16 : 0; M.wrap.position.y = sp ? sp.rear * ship.def.height * 0.35 : 0; M.tilt.rotation.z = Math.sin(k) * 0.05; M.tilt.rotation.y = Math.sin(k * 0.7) * 0.04; M.tilt.position.y = ship.def.height * (0.12 + 0.05 * Math.sin(k * 1.3)); const br = 1 + 0.018 * Math.sin(t * 2.2 + M.ph); M.wrap.scale.set(1, br, 1); return; }
   if (parts.mixers || parts.crew) { // weapon mounts + sailors only animate when the camera is close
     const near = parts.yard || !opts.cam || ship.hi.getWorldPosition(_wp).distanceTo(opts.cam) < (parts.crew ? 420 : 420) + (parts.L || 0) * 1.2;
     if (parts.crew) parts.crew.group.visible = near;

@@ -192,6 +192,7 @@ export class Room {
         mk('air', { y: 20, vx: Math.sin(a0) * def.speed, vz: -Math.cos(a0) * def.speed, life: 80, tgt: lockT && lockT.alive ? lockT.id : 0, state: 'out', ax: s.x + ax * reach, az: s.z + az * reach });
         break;
       }
+      case 'beam': case 'melee': { if (!this.monsterStrike(ship, w, def, aim, dmgMul)) return false; break; }
       default: return false;
     }
     w.ammo -= used; if (w.ammo <= 0 && ship.kind !== 'ai') w.refillAt = this.time + 1.0;   // instant-ish resupply: empty magazines refill 1 s later
@@ -302,8 +303,35 @@ export class Room {
   }
 
   // ------------------------------------------------------------------ main tick
+  later(sec, fn) { (this._later || (this._later = [])).push({ at: this.time + sec, fn }); }
+  /** Sea-monster attacks: Atomic Breath (a hit-scan energy ray with a short charge-up) and Crushing Strike (the body slams / bites everything in reach). No projectiles. */
+  monsterStrike(ship, w, def, aim, dmgMul) {
+    const s = ship.s, L = ship.def.len, mult = Math.min(w.m || 1, 4), fx = Math.sin(s.hdg), fz = -Math.cos(s.hdg), y = ship.def.height * 0.7;
+    const hostiles = (cx, cz, R, subOk) => { const out = []; for (const t of this.ships.values()) { if (!t.alive || t === ship || !this.canDamage(ship, t)) continue; if (!subOk && t.def.sub && t.s.depth > 8) continue; if (Math.hypot(t.s.x - cx, t.s.z - cz) < R + t.def.len * 0.4) out.push(t); } return out; };
+    if (def.kind === 'melee') {
+      const reach = L * 0.62 + 40, cx = s.x + fx * L * 0.3, cz = s.z + fz * L * 0.3; const first = hostiles(cx, cz, reach, true); if (!first.length) return false;
+      const tg = first[0]; this.ev({ k: 'melee', id: ship.id, w: w.id, x: r1(tg.s.x), z: r1(tg.s.z), hd: r2(s.hdg), n: mult });
+      this.later(0.5, () => { if (!ship.alive) return; const px = ship.s.x + Math.sin(ship.s.hdg) * L * 0.3, pz = ship.s.z - Math.cos(ship.s.hdg) * L * 0.3;
+        for (const t of hostiles(px, pz, reach, true)) this.applyDamage(t, ship, def.dmg * dmgMul * (1 + 0.12 * (mult - 1)), def.cls, def.pen, { x: t.s.x, z: t.s.z, y: 4 }); });
+      return true;
+    }
+    const mx = s.x + fx * L * 0.42, mz = s.z + fz * L * 0.42, lockT = ship.lock ? this.ships.get(ship.lock) : null;
+    if (Math.hypot(aim[0] - mx, aim[1] - mz) > def.range) return false;
+    const tx0 = lockT?.alive ? lockT.s.x : aim[0], tz0 = lockT?.alive ? lockT.s.z : aim[1];
+    this.ev({ k: 'beam', id: ship.id, w: w.id, x: r1(mx), y: r1(y), z: r1(mz), tx: r1(tx0), tz: r1(tz0), n: mult });
+    this.later(0.55, () => { if (!ship.alive) return; const a = ship.s, ox = a.x + Math.sin(a.hdg) * L * 0.42, oz = a.z - Math.cos(a.hdg) * L * 0.42, tg = lockT?.alive ? lockT : null; let ex = tg ? tg.s.x : tx0, ez = tg ? tg.s.z : tz0;
+      let dx = ex - ox, dz = ez - oz; const dl = Math.hypot(dx, dz) || 1; if (dl > def.range) { ex = ox + dx / dl * def.range; ez = oz + dz / dl * def.range; dx = ex - ox; dz = ez - oz; }
+      const len2 = dx * dx + dz * dz || 1;
+      for (const t of this.ships.values()) { if (!t.alive || t === ship || !this.canDamage(ship, t) || (t.def.sub && t.s.depth > 8)) continue;
+        const k = Math.max(0, Math.min(1, ((t.s.x - ox) * dx + (t.s.z - oz) * dz) / len2)), px = ox + dx * k, pz = oz + dz * k;
+        if (Math.hypot(t.s.x - px, t.s.z - pz) < t.def.beam * 0.5 + 16) this.applyDamage(t, ship, def.dmg * dmgMul * (1 + 0.35 * (mult - 1)), def.cls, def.pen, { x: px, z: pz, y: 5 }); }
+      this.explode(ex, 3, ez, def.aoe, def.dmg * dmgMul * 0.3, def.cls, def.pen, ship); });
+    return true;
+  }
+
   tick() {
     const dt = DT; this.time += dt; this.tickN++;
+    if (this._later?.length) { const due = this._later.filter((e) => e.at <= this.time); if (due.length) { this._later = this._later.filter((e) => e.at > this.time); for (const e of due) e.fn(); } }
     this.updateWeather(dt);
     for (const ship of this.ships.values()) this.stepOne(ship, dt);
     collideShips(this, dt); this.supply.tick(dt);

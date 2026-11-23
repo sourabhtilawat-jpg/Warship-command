@@ -16,8 +16,8 @@ export const ARMOR_TYPES = {
 // cls: kinetic | explosive | torpedo | depth | air | util
 export const WEAPONS = {
   gun_small:   { name: '30mm Autocannon',    kind: 'gun',     cls: 'kinetic',   dmg: 14,  pen: 25,  reload: 0.28, range: 750,  ammo: 1600, spread: 0.022, aoe: 0,  sfx: 'mg' },
-  tentacle:    { name: 'Crushing Tentacle', kind: 'gun',     cls: 'kinetic',   dmg: 140, pen: 260, reload: 2.4,  range: 560,  ammo: 9999, spread: 0.01,  aoe: 25, sfx: 'gun', monster: true },
-  ink_bolt:    { name: 'Abyssal Bolt',      kind: 'gun',     cls: 'kinetic',   dmg: 80,  pen: 200, reload: 3.2,  range: 1500, ammo: 9999, spread: 0.02,  aoe: 18, sfx: 'cannon', monster: true },
+  tentacle:    { name: 'Crushing Strike',   kind: 'melee',   cls: 'kinetic',   dmg: 240, pen: 300, reload: 3.0,  range: 420,  ammo: 9999, spread: 0,     aoe: 40, sfx: 'big', monster: true },
+  ink_bolt:    { name: 'Atomic Breath',     kind: 'beam',    cls: 'explosive', dmg: 170, pen: 300, reload: 6.0,  range: 1500, ammo: 9999, spread: 0,     aoe: 36, sfx: 'cannon', monster: true },
   cannon_sec:  { name: '127mm Secondary Gun',kind: 'gun',     cls: 'kinetic',   dmg: 48,  pen: 70,  reload: 1.5,  range: 1150, ammo: 520, spread: 0.014, aoe: 6,  sfx: 'gun' },
   cannon_main: { name: 'Main Naval Cannon',  kind: 'gun',     cls: 'kinetic',   dmg: 160, pen: 190, reload: 5.0,  range: 1750, ammo: 180,  spread: 0.010, aoe: 14, sfx: 'big' },
   missile:     { name: 'Guided Missile',     kind: 'missile', cls: 'explosive', dmg: 270, pen: 160, reload: 6.5,  range: 2300, ammo: 24,  speed: 230, turn: 2.6, aoe: 22, sfx: 'missile' },

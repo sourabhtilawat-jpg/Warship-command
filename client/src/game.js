@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { PostFX } from './postfx.js';
 import { World } from './world3d.js';
 import { FX } from './fx.js';
+import { MonsterFx } from './monsterfx.js';
+if (typeof window !== 'undefined') window.__wcDbg = { buildShip, animateShip };
 import { Audio } from './audio.js';
 import { Threat, bearingOf, compass } from './threat.js';
 import { Callouts } from './callouts.js';
@@ -39,7 +41,7 @@ export class Game {
     this.world = new World(this.renderer, this.preset.q); this.scene = this.world.scene; this.scene.add(this.camera);
     this.post = this.preset.q >= 2 && !location.search.includes('nopost') ? new PostFX(this.renderer, this.scene, this.camera, this.preset.q) : null;
     this.boomLight = new THREE.PointLight(0xffa457, 0, 520, 1.4); this.scene.add(this.boomLight);
-    this.fx = new FX(this.scene, this.preset.fx); this.fx.setScale(innerHeight * this.basePR);
+    this.fx = new FX(this.scene, this.preset.fx); this.mfx = new MonsterFx(this); this.fx.setScale(innerHeight * this.basePR);
     hudRoot.innerHTML = '<div id="hud" class="hidden"></div>'; this.hudEl = hudRoot.firstChild; this.hud = new Hud(this.hudEl); this.map = new TacticalMap();
     this.labels = document.createElement('div'); this.labels.style.cssText = 'position:absolute;inset:0;pointer-events:none;overflow:hidden'; this.hudEl.prepend(this.labels); this.labelPool = []; this.threat = new Threat(this.hudEl); this.crates = new Crates(this.scene); this.lastFire = new Map(); this.markers = new Markers(this); this.hud.q('#cv-radar').onclick = () => (this.map.open ? this.closeMap() : this.openMap());
     this.mode = 'menu'; this.t = 0; this.last = performance.now(); this.fpsAcc = 0; this.fpsN = 0; this.fps = 60; this.slowT = 0; this.fastT = 0; this.cine = { t: 0, dur: 0, k: 1, cool: 0 }; this.timeScale = 1; this.myHit = new Map();
@@ -170,6 +172,9 @@ export class Game {
         this.flashAt(ev.x, ev.y + 3, ev.z, big ? 900 : 260);
         if (w.kind === 'gun') fx.muzzle(ev.x, ev.y, ev.z, dx, dz, big); else if (w.kind === 'missile') { fx.missileLaunch(ev.x, ev.y + 4, ev.z, ev.hd, ev.w === 'cruise' ? 1.5 : 1); this.flashAt(ev.x, ev.y + 6, ev.z, 2600); if (me && ev.id === me.id) fx.shake = Math.max(fx.shake, 0.3); }
         Audio.sfx(w.sfx, { x: ev.x, y: ev.y, z: ev.z }, 1); const E = this.ents.get(ev.id); if (w.monster && E && this.t - (E.roarT || -9) > 5 && dist(ev.x, ev.z) < 4500) { E.roarT = this.t; Audio.roar({ x: ev.x, y: 8, z: ev.z }, 1); fx.splash(ev.x, ev.z, 2.2); } if (E) { E.aimUntil = this.t + 3; E.aimDir = ev.hd; } if (me && ev.id === me.id) fx.shake = Math.max(fx.shake, ev.w === 'cannon_main' ? 0.5 : 0.12); break; }
+      case 'beam': { const E = this.ents.get(ev.id); this.mfx.beam(ev, E); if (E && this.t - (E.roarT || -9) > 4) { E.roarT = this.t; Audio.roar({ x: ev.x, y: 8, z: ev.z }, 1.4); } break; }
+      case 'melee': { const E = this.ents.get(ev.id); if (E?.mesh?.parts?.monster) E.mesh.parts.monster.atk = { kind: 'melee', t0: this.t, dur: 1.2 }; if (E && this.t - (E.roarT || -9) > 4) { E.roarT = this.t; Audio.roar({ x: E.x ?? ev.x, y: 8, z: E.z ?? ev.z }, 1.2); }
+        setTimeout(() => { const sz = 2.6 + (ev.n || 1) * 0.3; fx.splash(ev.x, ev.z, sz); fx.addRing(ev.x, ev.z, 8, 140, 1.5, 0xe8f6ff); fx.debris(ev.x, 3, ev.z, 16, 1.2); fx.shakeAt(ev.x, 2, ev.z, 3); this.flashAt(ev.x, 8, ev.z, 1400); Audio.sfx('expl', { x: ev.x, y: 3, z: ev.z }, 2.4, dist(ev.x, ev.z)); if (dist(ev.x, ev.z) < 1200) fx.shake = Math.max(fx.shake || 0, 0.55); }, 500); break; }
       case 'ex': { const size = clamp(ev.r / 11, 0.5, 4); this.flashAt(ev.x, ev.y + 4, ev.z, 1500 * size); fx.explosion(ev.x, ev.y, ev.z, size, !!ev.air);
         if (ev.r >= 22) { // missile / torpedo / aircraft class: second fireball, shockwave, debris, fire and camera shake so the hit is felt
           setTimeout(() => { fx.explosion(ev.x + fx.rnd(6), ev.y + 4, ev.z + fx.rnd(6), size * 0.8, !!ev.air); }, 90); fx.addRing(ev.x, ev.z, 4 * size, 90 * size, 1.1, 0xffe2b0); fx.debris(ev.x, ev.y + 3, ev.z, 14, size * 0.7); fx.fire(ev.x, ev.y + 2, ev.z, size); fx.shakeAt(ev.x, ev.y, ev.z, size);
@@ -292,7 +297,7 @@ export class Game {
     this.updateProjs(dt);
     // -- world / fx / audio
     if (window.__camDebug) { const D = window.__camDebug; cam.position.set(D.x, D.y, D.z); cam.lookAt(D.lx, D.ly, D.lz); } // test hook for screenshots
-    const info = this.world.update(sd, this.t, cam, w, w.tod); this.renderer.toneMappingExposure = 0.95 + 0.55 * info.night; /* brighter night: moonlit sea and ships stay readable */ this.fx.update(sd, cam.position); this.envFx(sd, cam, S, lw, w);
+    const info = this.world.update(sd, this.t, cam, w, w.tod); this.renderer.toneMappingExposure = 0.95 + 0.55 * info.night; /* brighter night: moonlit sea and ships stay readable */ this.fx.update(sd, cam.position); this.mfx.update(sd); this.envFx(sd, cam, S, lw, w);
     if (this.fx.shake > 0) { const k = this.fx.shake * 0.5 * (this.settings.shake ?? 1); cam.position.x += (Math.random() - 0.5) * k; cam.position.y += (Math.random() - 0.5) * k; cam.position.z += (Math.random() - 0.5) * k; }
     Audio.listener(cam.position, cam.getWorldDirection(tmpV)); this.ambT -= dt;
     if (this.skyT === undefined) this.skyT = 6; this.skyT -= dt; if (this.skyT <= 0) { this.skyT = 7 + Math.random() * 12; const nt = nightFactor(w.tod); if (nt < 0.6 && lw.storm < 0.5 && cam.position.y > 0) { const a = Math.random() * 6.28; Audio.sfx('gull', { x: cam.position.x + Math.cos(a) * 220, y: 60, z: cam.position.z + Math.sin(a) * 220 }, 1); } else if (Math.random() < 0.5 && cam.position.y > 0) Audio.sfx('creak', null, 0.7 + lw.sea * 0.6); }
@@ -359,7 +364,7 @@ export class Game {
     if (E.dead) this.sinkFx(E, E.mesh, def, E.sinkT, dt);
     const dm = Math.hypot(x - this.camera.position.x, z - this.camera.position.z);
     if (E.mesh.parts?.turrets?.length) { if (this.t < E.aimUntil) { const aimX = x + Math.sin(E.aimDir) * 1000, aimZ = z - Math.cos(E.aimDir) * 1000; aimTurrets(E.mesh, aimX, aimZ, x, z, h, dt, 1500); } else aimTurrets(E.mesh, x + Math.sin(h) * 1000, z - Math.cos(h) * 1000, x, z, h, dt, 1500); }
-    if (dm < 900 && E.mesh.parts?.rotors) { animateShip(E.mesh, dt, this.t, { spd: v, cam: this.camera.position }); }
+    if (dm < (def.monster ? 3200 : 900) && E.mesh.parts?.rotors) { animateShip(E.mesh, dt, this.t, { spd: v, cam: this.camera.position }); }
     if (E.mesh.mats) setNight(E.mesh, nightFactor(this.weather.tod));
     this.beacon(E, def, dm);
     if (dm < 1800) { this.wake(E.mesh, def, { x, z, hdg: h, spd: v, depth: d }, dt, E, lw); if (dm < 1200) this.stackSmoke(E.mesh, v, dt, E.dead); }

@@ -38,17 +38,18 @@ export function aiThink(room, ship, dt) {
   // weapon ranges
   let maxR = 0; for (const w of ship.weapons) { const d = WEAPONS[w.id]; if (!d.auto && d.kind !== 'drone' && d.kind !== 'depth') maxR = Math.max(maxR, d.range); }
   maxR = Math.min(maxR || 800, ship.def.sub ? 1100 : 2000);
-  const desired = ship.def.sub ? 650 : maxR * (ship.team === 'boss' ? 0.6 : 0.55);
+  const mon = !!ship.def.monster, desired = mon ? ship.def.len * 0.4 : ship.def.sub ? 650 : maxR * (ship.team === 'boss' ? 0.6 : 0.55);
   const boss = ship.team === 'boss';
   ai.phaseT -= dt;
   if (boss && ai.phaseT <= 0) { ai.phaseT = 10 + Math.random() * 8; ai.mode = ai.mode === 'chase' ? 'broadside' : 'chase'; }
   if (ship.def.sub) { ship.inp.depthTarget = dist < 1500 ? 25 : 40; }
   let hd;
-  if (dist > desired * 1.15) hd = toT;
+  if (mon) hd = toT;   // monsters charge: breath from afar, then claw / bite / slam
+  else if (dist > desired * 1.15) hd = toT;
   else if (dist < desired * 0.6) hd = toT + Math.PI;
   else hd = toT + Math.PI / 2 * (ai.circle || (ai.circle = Math.random() < 0.5 ? 1 : -1));
-  if (boss && ai.mode === 'broadside' && dist < desired * 1.4) hd = toT + Math.PI / 2;
-  steerTo(ship, hd, ship.def.sub ? 0.6 : dist < desired * 0.7 ? 0.4 : 0.85, dt);
+  if (boss && !mon && ai.mode === 'broadside' && dist < desired * 1.4) hd = toT + Math.PI / 2;
+  steerTo(ship, hd, ship.def.sub ? 0.6 : mon ? (dist < desired * 1.5 ? 0.25 : 0.9) : dist < desired * 0.7 ? 0.4 : 0.85, dt);
   // fire
   const lead = (WEAPONS.cannon_main.range ? 0 : 0);
   const spdT = t.s.spd, tx = t.s.x + Math.sin(t.s.hdg) * spdT * (dist / 300) * 0.9, tz = t.s.z - Math.cos(t.s.hdg) * spdT * (dist / 300) * 0.9;
@@ -65,7 +66,7 @@ export function aiThink(room, ship, dt) {
     if (d.kind === 'depth' && !(t.def.sub && t.s.depth > 3 && dist < 220)) continue;
     if (d.kind === 'torpedo' && (dist < 250)) continue;
     if (d.kind === 'drone') continue;
-    if (boss) { const ph = hpFrac > 0.66 ? 1 : hpFrac > 0.33 ? 2 : 3; if (ph === 1 && d.kind !== 'gun') continue; if (ph === 2 && w.id === 'cruise') continue; }
+    if (boss && !mon) { const ph = hpFrac > 0.66 ? 1 : hpFrac > 0.33 ? 2 : 3; if (ph === 1 && d.kind !== 'gun') continue; if (ph === 2 && w.id === 'cruise') continue; }
     if (room.fireWeapon(ship, i, ship.aim)) fired = true;
   }
   if (fired) ai.fireDelay = 0.2 + (1 - ship.aiLevel) * 0.8;
