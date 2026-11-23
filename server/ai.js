@@ -14,7 +14,8 @@ function avoid(ship, want) {
   const s = ship.s, look = 90 + ship.def.len * 1.6 + Math.abs(s.spd) * 4;
   const probe = (h) => { const fx = Math.sin(h), fz = -Math.cos(h); for (const f of [0.35, 0.7, 1]) { const px = s.x + fx * look * f, pz = s.z + fz * look * f; if (islandBlocked(px, pz, ship.def.beam) || Math.abs(px) > WORLD.half - 60 || Math.abs(pz) > WORLD.half - 60) return true; } return false; };
   if (!probe(want)) return want;
-  for (let k = 1; k <= 6; k++) for (const sg of [1, -1]) { const h = want + sg * k * 0.4; if (!probe(h)) return h; }
+  const pref = ship.ai?.sg || 1;   // keep going round the same side of an island instead of flip-flopping (monsters used to circle for ever)
+  for (let k = 1; k <= 6; k++) for (const sg of [pref, -pref]) { const h = want + sg * k * 0.4; if (!probe(h)) { if (ship.ai) ship.ai.sg = sg; return h; } }
   return want + Math.PI * 0.5;
 }
 function steerTo(ship, hdgWant, thr, dt) {
@@ -44,7 +45,7 @@ export function aiThink(room, ship, dt) {
   if (boss && ai.phaseT <= 0) { ai.phaseT = 10 + Math.random() * 8; ai.mode = ai.mode === 'chase' ? 'broadside' : 'chase'; }
   if (ship.def.sub) { ship.inp.depthTarget = dist < 1500 ? 25 : 40; }
   let hd;
-  if (mon) hd = toT;   // monsters charge: breath from afar, then claw / bite / slam
+  if (mon) { const wp = dist > 200 ? detourPoint(s, t.s.x, t.s.z) : null; hd = wp ? Math.atan2(wp[0] - s.x, -(wp[1] - s.z)) : toT; }   // monsters charge: breath from afar, then claw / bite / slam
   else if (dist > desired * 1.15) hd = toT;
   else if (dist < desired * 0.6) hd = toT + Math.PI;
   else hd = toT + Math.PI / 2 * (ai.circle || (ai.circle = Math.random() < 0.5 ? 1 : -1));
@@ -63,6 +64,7 @@ export function aiThink(room, ship, dt) {
     const w = ship.weapons[i], d = WEAPONS[w.id];
     if (d.auto || d.kind === 'aircraft') continue;
     if (dist > d.range * 0.95) continue;
+    if (mon && d.kind === 'beam' && room.blocked(s, t.s)) continue;   // no breathing through an island
     if (d.kind === 'depth' && !(t.def.sub && t.s.depth > 3 && dist < 220)) continue;
     if (d.kind === 'torpedo' && (dist < 250)) continue;
     if (d.kind === 'drone') continue;
@@ -70,6 +72,14 @@ export function aiThink(room, ship, dt) {
     if (room.fireWeapon(ship, i, ship.aim)) fired = true;
   }
   if (fired) ai.fireDelay = 0.2 + (1 - ship.aiLevel) * 0.8;
+}
+
+/** First island that blocks the straight line to the target: returns a waypoint just off its coast so a monster swims round it. */
+function detourPoint(s, tx, tz) {
+  const dx = tx - s.x, dz = tz - s.z, L2 = dx * dx + dz * dz || 1, L = Math.sqrt(L2); let best = null, bd = 1e9;
+  for (const i of ISLANDS) { const k = ((i.x - s.x) * dx + (i.z - s.z) * dz) / L2; if (k <= 0 || k >= 1) continue; const px = s.x + dx * k, pz = s.z + dz * k; if (Math.hypot(i.x - px, i.z - pz) < i.r * 0.95 + 80 && k * L < bd) { bd = k * L; best = i; } }
+  if (!best) return null; const nx = -dz / L, nz = dx / L, k = ((best.x - s.x) * dx + (best.z - s.z) * dz) / L2, side = ((s.x + dx * k - best.x) * nx + (s.z + dz * k - best.z) * nz) >= 0 ? 1 : -1;
+  return [best.x + nx * side * (best.r * 1.4 + 160), best.z + nz * side * (best.r * 1.4 + 160)];
 }
 
 function pickTarget(room, ship) {
@@ -84,8 +94,8 @@ function pickTarget(room, ship) {
     const d = Math.hypot(t.s.x - s.x, t.s.z - s.z);
     const seeK = ship.def.hunter ? 1 : visibility(room.weather, s.x, s.z); // the Fog Wraith ignores fog
     if (d > range * seeK * (1 - Math.max(0, Math.min(0.8, t.st.stealth)) * 0.5)) continue;
-    if (t.def.sub && t.s.depth > 4 && !(ship.def.sonar > 0 && d < ship.def.sonar * 0.35)) continue;
-    if (room.blocked(s, t.s)) continue;
+    if (t.def.sub && t.s.depth > 4 && !(ship.def.sonar > 0 && d < ship.def.sonar * 0.35) && !(ship.def.monster && d < 1100)) continue;   // monsters feel a submarine's wake and hunt it below the surface
+    if (room.blocked(s, t.s) && !ship.def.monster) continue;   // monsters go round islands (see detourPoint)
     if (t.team === 'convoy' && d > 1500) continue;
     const score = d * (t.team === 'convoy' ? 0.8 : 1);
     if (score < bd) { bd = score; best = t.id; }

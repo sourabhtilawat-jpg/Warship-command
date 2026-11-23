@@ -16,4 +16,17 @@ for (const id of ['sea_serpent', 'kraken', 'titan_crab']) {
   ok(dmg0 - c.ship.hp > 300, `${id}: hurt the captain for ${Math.round(dmg0 - c.ship.hp)}`);
   if (id === 'sea_serpent') ok(kinds.has('melee'), 'sea serpent closes in for body strikes');
 }
+const IS = ISLANDS.filter((i) => !['berg', 'oil'].includes(i.kind) && Math.abs(i.x) < 4000 && Math.abs(i.z) < 4000 && i.r >= 150).sort((a, b) => b.r - a.r)[0]; console.log('  island', IS.id || IS.kind, Math.round(IS.x), Math.round(IS.z), 'r', IS.r);
+// a captain hiding behind an island: the monster must go round it and still reach her
+{ const hub = new Hub(); const room = [...hub.rooms.values()][0]; for (const [i, sh] of [...room.ships]) if (sh.kind === 'ai') room.ships.delete(i);
+  const pid = DB.createPlayer('m2isl', 'secret1'); const c = { p: { id: pid, username: 'm2isl', level: 30, xp: 0, gold: 0 }, ws: { readyState: 1, send() {} }, send() {}, deaths: 0, blocked: new Set(), calls: 0 };
+  c.ship = room.spawnShip({ defId: 'dreadnought', kind: 'player', team: 'player', name: 'm2', pid, level: 30, x: IS.x + IS.r * 1.6, z: IS.z, hdg: 0 }); c.ship.hp = c.ship.mhp = 1e6; room.clients.set(pid, c);
+  const m = room.spawnAI('sea_serpent', 'boss', IS.x - IS.r * 3, IS.z, { patrolR: 100 }); let best = 1e9, melee = false; for (let i = 0; i < 200 / DT; i++) { room.tick(); for (const [k, sh] of [...room.ships]) if (sh.kind === 'ai' && sh !== m) room.ships.delete(k); best = Math.min(best, Math.hypot(m.s.x - c.ship.s.x, m.s.z - c.ship.s.z)); for (const e of room.events) if (e.k === 'melee') melee = true; room.events.length = 0; }
+  ok(best < m.def.len * 0.9 || melee, `monster gets round an island to its target (closest ${Math.round(best)} m, struck: ${melee})`); }
+// a submarine at 30 m is hunted and hurt by the ray
+{ const hub = new Hub(); const room = [...hub.rooms.values()][0]; for (const [i, sh] of [...room.ships]) if (sh.kind === 'ai') room.ships.delete(i);
+  const pid = DB.createPlayer('m2sub', 'secret1'); const c = { p: { id: pid, username: 'm2sub', level: 30, xp: 0, gold: 0 }, ws: { readyState: 1, send() {} }, send() {}, deaths: 0, blocked: new Set(), calls: 0 };
+  c.ship = room.spawnShip({ defId: 'shadow', kind: 'player', team: 'player', name: 'sub', pid, level: 30, x: OX, z: OZ, hdg: 0 }); c.ship.hp = c.ship.mhp = 1e6; c.ship.inp.depthTarget = 30; room.clients.set(pid, c);
+  const m = room.spawnAI('sea_serpent', 'boss', OX, OZ - 900, { patrolR: 100 }); let h0 = 0, dmg = false; for (let i = 0; i < 120 / DT; i++) { room.tick(); if (i === 2) h0 = c.ship.hp; }
+  ok(c.ship.s.depth > 8 && h0 - c.ship.hp > 100, `submerged sub (${Math.round(c.ship.s.depth)} m) is hunted and hurt: -${Math.round(h0 - c.ship.hp)} hp`); }
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

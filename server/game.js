@@ -322,7 +322,7 @@ export class Room {
     this.later(0.55, () => { if (!ship.alive) return; const a = ship.s, ox = a.x + Math.sin(a.hdg) * L * 0.42, oz = a.z - Math.cos(a.hdg) * L * 0.42, tg = lockT?.alive ? lockT : null; let ex = tg ? tg.s.x : tx0, ez = tg ? tg.s.z : tz0;
       let dx = ex - ox, dz = ez - oz; const dl = Math.hypot(dx, dz) || 1; if (dl > def.range) { ex = ox + dx / dl * def.range; ez = oz + dz / dl * def.range; dx = ex - ox; dz = ez - oz; }
       const len2 = dx * dx + dz * dz || 1;
-      for (const t of this.ships.values()) { if (!t.alive || t === ship || !this.canDamage(ship, t) || (t.def.sub && t.s.depth > 8)) continue;
+      for (const t of this.ships.values()) { if (!t.alive || t === ship || !this.canDamage(ship, t) || (t.def.sub && t.s.depth > 45)) continue;   // the ray punches through ~45 m of water
         const k = Math.max(0, Math.min(1, ((t.s.x - ox) * dx + (t.s.z - oz) * dz) / len2)), px = ox + dx * k, pz = oz + dz * k;
         if (Math.hypot(t.s.x - px, t.s.z - pz) < t.def.beam * 0.5 + 16) this.applyDamage(t, ship, def.dmg * dmgMul * (1 + 0.35 * (mult - 1)), def.cls, def.pen, { x: px, z: pz, y: 5 }); }
       this.explode(ex, 3, ez, def.aoe, def.dmg * dmgMul * 0.3, def.cls, def.pen, ship); });

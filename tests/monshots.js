@@ -17,7 +17,7 @@ await p.evaluate(() => { const G = window.__wc.game, D = window.__wcDbg, mk = (i
   window.__mon = [mk('sea_serpent', 700, 2900, -Math.PI / 2), mk('abyssal_angler', 650, 2560, -Math.PI / 2)]; window.__mon.forEach((E) => { E.mesh.parts.monster && 0; });
   const loop = () => { for (const E of window.__mon) D.animateShip(E.mesh, 0.05, G.t, { spd: 5, cam: G.camera.position }); requestAnimationFrame(loop); }; loop();
   window.__fire = () => { const E = window.__mon[0]; G.mfx.beam({ id: 0, x: E.x - Math.sin(1.5708) * 0 - 140, y: 26, z: E.z, tx: 150, tz: 2900, n: 3 }, E); const E2 = window.__mon[1]; E2.mesh.parts.monster.atk = { kind: 'melee', t0: G.t, dur: 1.2 }; }; });
-const mviews = [['m1', 330, 55, 3180, 560, 24, 2900], ['m2', 420, 40, 3100, 520, 24, 2900]];
+const mviews = [['u1', 600, -10, 3040, 700, -2, 2900], ['m1', 330, 55, 3180, 560, 24, 2900], ['m2', 420, 40, 3100, 520, 24, 2900]];
 for (const [n, x, y, z, lx, ly, lz] of mviews) { await p.evaluate((v) => { window.__camDebug = v; }, { x, y, z, lx, ly, lz }); for (let k = 0; k < 4; k++) { await p.evaluate(() => window.__fire()); await sleep(1500); await p.screenshot({ path: `tests/shots/mon_${n}_${k}.png` }); } }
 const info = await p.evaluate(() => { return { beams: window.__wc.game.mfx.beams.length }; });
 console.log(JSON.stringify(info)); console.log('errors', errs.slice(0, 5)); await b.close(); process.exit(0);
