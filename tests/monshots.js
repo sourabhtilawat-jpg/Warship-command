@@ -17,6 +17,6 @@ await p.evaluate(() => { const G = window.__wc.game, D = window.__wcDbg; window.
   const loop = () => { for (const E of window.__mon) D.animateShip(E.mesh, 0.05, G.t, { spd: 5, cam: G.camera.position }); requestAnimationFrame(loop); }; loop(); });
 const ids = ['sea_serpent', 'kraken', 'abyssal_angler', 'titan_crab', 'ghost_leviathan'];
 for (let i = 0; i < 5; i++) { const x = 1500 + i * 1200, z = 2900, L = await p.evaluate((id) => window.__wc.game.defOf(id).len, ids[i]);
-  const vs = [['a', x - L * 0.2, Math.max(14, L * 0.1), z + L * 1.0, x, L * 0.1, z], ['b', x + L * 0.45, -9, z + L * 0.55, x, L * 0.03, z]];
+  const vs = [['a', x - L * 0.15, Math.max(14, L * 0.12), z + L * 0.85, x, L * 0.12, z], ['b', x + L * 0.3, -6, z + L * 0.42, x, L * 0.04, z]];
   for (const [n, cx, cy, cz, lx, ly, lz] of vs) { await p.evaluate((v) => { window.__camDebug = v; }, { x: cx, y: cy, z: cz, lx, ly, lz }); await sleep(1800); await p.screenshot({ path: `tests/shots/gal_${ids[i]}_${n}.png` }); } }
 console.log('errors', errs.slice(0, 5)); await b.close(); process.exit(0);

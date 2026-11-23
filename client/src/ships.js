@@ -236,7 +236,7 @@ function buildMonster(def) {
             if (uMode < 0.5) { float band = smoothstep(0.3, 0.7, sin(vP.x * uF * 3.0 + sin(vP.z * uF * 4.0) * 1.6) * 0.5 + 0.5); base = mix(base, base * 0.4, band * bel * 0.85); }
             else if (uMode < 1.5) { float vn2 = smoothstep(0.07, 0.0, abs(sin(vP.x * uF * 5.0 + sin(vP.y * uF * 7.0 + vP.z * uF * 3.0) * 1.5))); base = mix(base, uGC * 0.9, vn2 * 0.55 * bel); }
             else if (uMode < 2.5) { float sp = smoothstep(0.55, 0.85, mot); base = mix(base, uGC, sp * 0.55 * bel); base *= 0.8 + 0.4 * smoothstep(0.2, 0.9, vH); }
-            else if (uMode < 3.5) { float sc = abs(sin(vP.x * uF * 4.0) * sin(vP.y * uF * 4.4)); base = mix(base * 0.8, base * 1.35, smoothstep(0.15, 0.75, sc)); base = mix(base, uCb, smoothstep(0.7, 1.0, sc) * 0.35); }
+            else if (uMode < 3.5) { vec2 hc = vec2(vP.x + vP.y * 0.5, vP.y * 0.87) * uF * 6.0; vec2 hf = fract(hc) - 0.5; float sc = length(hf); base = mix(base * 0.78, base * 1.15, smoothstep(0.55, 0.15, sc)); base = mix(base, uCb, smoothstep(0.45, 0.5, sc) * 0.25 * (1.0 - bel)); base = mix(base, vec3(0.45, 0.1, 0.04), smoothstep(0.5, 0.0, vH) * 0.35); }
             else { base = mix(base, uGC, 0.2 + 0.25 * sin(vP.x * uF * 3.0 + uT * 1.2)); }
             diffuseColor.rgb = base * (1.0 + 0.45 * mot);
           }`)
