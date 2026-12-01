@@ -14,6 +14,7 @@ import { buildShip, animateShip, setNight, aimTurrets, setUpgrades, disposeShip 
 import { WEAPONS, G } from '../../shared/data.js';
 import { DEF_BY_ID } from '../../shared/ai_defs.js';
 import { effectiveStats, stepShip, newShipState, wrapAngle, shellSpeed } from '../../shared/physics.js';
+import { pushOut } from '../../shared/collide.js';
 import { localWeather, nightFactor, waveParams, ISLANDS, ISLAND_BY_ID } from '../../shared/world.js';
 import { Net, send, onMsg } from './net.js';
 import { Hud, TacticalMap } from './hud.js';
@@ -189,7 +190,7 @@ export class Game {
         if (me && ev.a === me.id) this.myHit.set(ev.t, this.t);
         if (me && ev.t === me.id) { if (me.you && ev.d >= me.you.mhp * 0.3) this.slowMo(1.0, 0.3); this.onHitMe(ev, me); this.dmgFlash = Math.min(1, 0.3 + ev.d / 400); fx.shake = Math.max(fx.shake, Math.min(1, ev.d / 300)); }
         if (me && ev.a === me.id) { Callouts.say('hit'); this.hitMark = 0.25; this.addFloater(ev.x, ev.y + 8, ev.z, String(ev.d), ev.c ? '#ffb020' : '#fff'); } break; }
-      case 'ram': { const big = clamp(ev.v / 18, 0.4, 2.5); fx.explosion(ev.x, 3, ev.z, 0.5 * big, false); for (let i = 0; i < 14; i++) fx.add.add(ev.x, 4, ev.z, fx.rnd(22), 3 + Math.random() * 16, fx.rnd(22), 0.3, 0.9, 0.15, [1, 0.85, 0.4, 1], [1, 0.3, 0, 0], 16, 0.3);
+      case 'ram': { const big = clamp(ev.v / 18, 0.4, 2.5); fx.splash(ev.x, ev.z, 1.2 + big * 1.4); this.fx.shake = Math.max(this.fx.shake || 0, Math.min(1.2, 0.25 + big * 0.35)); fx.explosion(ev.x, 3, ev.z, 0.5 * big, false); for (let i = 0; i < 14; i++) fx.add.add(ev.x, 4, ev.z, fx.rnd(22), 3 + Math.random() * 16, fx.rnd(22), 0.3, 0.9, 0.15, [1, 0.85, 0.4, 1], [1, 0.3, 0, 0], 16, 0.3);
         Audio.sfx('groan', { x: ev.x, y: 3, z: ev.z }, big); Audio.sfx('hit', { x: ev.x, y: 3, z: ev.z }, big); if (me && (ev.a === me.id || ev.b === me.id)) { fx.shake = Math.max(fx.shake, Math.min(1, 0.25 + ev.v / 30)); this.threat.say(`COLLISION · impact ${ev.v} m/s`, 2); } break; }
       case 'crate': { if (me && ev.id === me.id) { this.onEvent({ k: 'toast', msg: ev.ok ? '📦 AMMO RESUPPLIED — magazines +60%' : '📦 Magazines already full' }); Audio.sfx('heal', null, 1); } fx.splash(ev.x, ev.z, 0.8); break; }
       case 'drop': { if (me && ev.id === me.id) this.onEvent({ k: 'toast', msg: '📦 LOW AMMO — supply drop marked (green beam). Sail through it to reload.' }); break; }
@@ -276,7 +277,7 @@ export class Game {
     const lw = localWeather(w, S.x, S.z);
     // -- input + prediction
     const inp = { thr: ctl.thr, rud: ctl.rud, boost: ctl.boost, brake: ctl.brake, depthTarget: def.sub ? ctl.dive * def.maxDepth : 0 };
-    if (me.alive && !this.map.open) { stepShip(S, inp, me.st, def, dt, { sea: lw.sea }); }
+    if (me.alive && !this.map.open) { stepShip(S, inp, me.st, def, dt, { sea: lw.sea }); const near = []; for (const E of this.ents.values()) if (E.def && !E.dead && E.x !== undefined && E.def.len > 0) near.push({ x: E.x, z: E.z, h: E.h, d: E.d || 0, def: E.def }); if (near.length) pushOut(S, def, near); }
     this.sendAcc += dt;
     if (this.sendAcc >= 0.05) { this.sendAcc -= 0.05; const i = { seq: ++this.seq, dt: 0.05, ...inp }; me.pend.push(i); if (me.pend.length > 40) me.pend.shift(); if (this.sendAcc > 0.2) this.sendAcc = 0;
       send({ t: 'in', seq: i.seq, thr: +inp.thr.toFixed(3), rud: +inp.rud.toFixed(3), boost: inp.boost, brake: inp.brake, dive: ctl.dive, aim: this.aim ? [Math.round(this.aim[0]), Math.round(this.aim[1])] : [S.x, S.z], fire: ctl.fire && me.alive && !this.map.open, sel: this.sel }); }

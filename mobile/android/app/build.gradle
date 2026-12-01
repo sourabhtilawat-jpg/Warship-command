@@ -1,14 +1,14 @@
 apply plugin: 'com.android.application'
 
 android {
-    namespace "com.warshipcommand.game"
-    compileSdk rootProject.ext.compileSdkVersion
+    namespace = "com.warshipcommand.game"
+    compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
         applicationId "com.warshipcommand.game"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode (System.getenv('WC_VERSION_CODE') ?: '2').toInteger()
+        versionName System.getenv('WC_VERSION_NAME') ?: '1.1'
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,8 +16,15 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        release {   // Play upload key: supplied by CI secrets / local env, never committed
+            def ks = System.getenv('WC_KEYSTORE')
+            if (ks && file(ks).exists()) { storeFile file(ks); storePassword System.getenv('WC_KEYSTORE_PASSWORD'); keyAlias System.getenv('WC_KEY_ALIAS'); keyPassword System.getenv('WC_KEY_PASSWORD') }
+        }
+    }
     buildTypes {
         release {
+            if (System.getenv('WC_KEYSTORE')) signingConfig signingConfigs.release
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

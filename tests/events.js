@@ -94,9 +94,9 @@ console.log('— lightning can strike ships');
   ok(events.filter((e) => e.k === 'lt').every((e) => typeof e.x === 'number' && typeof e.z === 'number'), 'every bolt has coordinates'); }
 
 console.log('— hospital ship repair aura');
-{ const { room, me } = setup('mercy', 0, 0); const ally = room.spawnShip({ defId: 'viper', kind: 'player', team: 'player', name: 'ally', pid: 0, level: 30, x: 100, z: 0, hdg: 0 }); me.fleet = ally.fleet = 'F1'; ally.hp = ally.maxHp * 0.4; ally.fireT = 5;
+{ const { room, me } = setup('mercy', 0, 0); const ally = room.spawnShip({ defId: 'viper', kind: 'player', team: 'player', name: 'ally', pid: 0, level: 30, x: 250, z: 0, hdg: 0 }); me.fleet = ally.fleet = 'F1'; ally.hp = ally.maxHp * 0.4; ally.fireT = 5;
   const far = room.spawnShip({ defId: 'viper', kind: 'player', team: 'player', name: 'far', pid: 0, level: 30, x: 900, z: 0, hdg: 0 }); far.fleet = 'F1'; far.hp = far.maxHp * 0.4;
-  const foe = room.spawnShip({ defId: 'viper', kind: 'ai', team: 'pirate', name: 'foe', x: 80, z: 0, hdg: 0 }); foe.hp = foe.maxHp * 0.4; foe.ai.scan = 1e9;
+  const foe = room.spawnShip({ defId: 'viper', kind: 'ai', team: 'pirate', name: 'foe', x: 0, z: 160, hdg: 0 }); foe.hp = foe.maxHp * 0.4; foe.ai.scan = 1e9;
   run(room, 20); ok(ally.hp > ally.maxHp * 0.6, 'ally in range repaired (' + Math.round((ally.hp / ally.maxHp) * 100) + '%)'); ok(ally.fireT === 0, 'fires put out'); ok(far.hp <= far.maxHp * 0.4 + 1, 'ally out of range not repaired'); ok(foe.hp <= foe.maxHp * 0.4 + 1, 'enemies not repaired'); }
 
 console.log('— glacier calving');

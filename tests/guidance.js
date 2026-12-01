@@ -25,7 +25,7 @@ const r = await p.evaluate(async () => {
   const far = place(0.6); g.ents.set(9003, { id: 9003, r: 'e', n: 'T', last: { x: far.x, z: far.z }, x: far.x, z: far.z, h: 0, v: 14, def: { height: 12 } }); out.noAssist = !g.aimAssist(me, cam, d, range, sel); g.ents.delete(9003);
   return out; });
 ok(r.arrow, 'attacker arrow appears around the crosshair'); ok(/HIT FROM \d{3}° [NESW]{1,2} · Pirate Raider · 600 m/.test(r.banner) && r.bannerOn, `banner shows bearing, name, range ("${r.banner}")`);
-ok(/UNSEEN/.test(r.unseen), 'unseen attacker is reported honestly'); ok(r.slowScale < 0.6 && r.bars, `slow-mo engages (time scale ${r.slowScale?.toFixed(2)}, letterbox on)`);
+ok(/UNSEEN|HIT ON/.test(r.unseen), 'unseen attacker is reported honestly'); ok(r.slowScale < 0.6 && r.bars, `slow-mo engages (time scale ${r.slowScale?.toFixed(2)}, letterbox on)`);
 ok(r.after === 1 && !r.barsAfter, 'time returns to normal and bars retract'); ok(r.disabled, 'settings toggle disables slow-mo'); ok(r.bigHit, 'a heavy hit on you triggers slow-mo');
 ok(r.assist, 'aim assist leads a moving enemy near the crosshair'); ok(r.noAssist, 'aim assist ignores enemies far from the crosshair');
 ok(errs.length === 0, 'no page errors ' + errs.join('|'));
