@@ -7,8 +7,8 @@ android {
         applicationId "com.warshipcommand.game"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode (System.getenv('WC_VERSION_CODE') ?: '2').toInteger()
-        versionName System.getenv('WC_VERSION_NAME') ?: '1.1'
+        versionCode = Integer.parseInt(System.getenv('WC_VERSION_CODE') ?: '2')
+        versionName = System.getenv('WC_VERSION_NAME') ?: '1.1'
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
