@@ -1,0 +1,26 @@
+// Underwater + surface screenshots: tests/shots/uw_*.png
+import { chromium } from 'playwright-core'; import http from 'node:http'; import fs from 'node:fs';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const html = fs.readFileSync('client/dist-party/index.html'); http.createServer((q, r) => { r.setHeader('content-type', 'text/html'); r.end(html); }).listen(3196);
+const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const ctx = await b.newContext({ viewport: { width: 960, height: 440 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 }); const p = await ctx.newPage();
+const errs = []; p.on('pageerror', (e) => errs.push(String(e))); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
+await ctx.addInitScript(() => { localStorage.setItem('wc_tut', '1');  });
+await p.goto('http://localhost:3196/'); await p.waitForSelector('#pg-solo', { state: 'attached', timeout: 60000 }); await p.click('#pg-solo'); await p.waitForSelector('.tabs button[data-m=register]', { timeout: 30000 });
+await p.tap('.tabs button[data-m=register]'); await p.fill('#au-u', 'uw' + (Date.now() % 9999)); await p.fill('#au-p', 'secret1'); await p.tap('#au-go'); await p.waitForSelector('#dl-go', { timeout: 30000 }); await p.tap('#dl-go');
+await p.waitForSelector('.modal', { state: 'detached' }).catch(() => {}); await p.waitForSelector('#home-play'); await p.locator('#home-play').click();
+await p.evaluate(() => window.__wc.api('/ships/select', { shipId: 'shadow' }).catch(() => {})); await p.tap('#d-go'); await p.waitForFunction(() => window.__wc?.game?.ready, null, { timeout: 90000 }); await sleep(2500);
+console.log(await p.evaluate(() => { const g = window.__wc.game; return JSON.stringify({ me: Object.keys(g.me).slice(0, 30), st: g.me.st && Object.keys(g.me.st).slice(0, 30), pos: [g.me.x, g.me.z, g.me.st?.x, g.me.st?.z, g.me.you?.x] }); }));
+await p.screenshot({ path: 'tests/shots/uw_surface.png' });
+let pass = 0, fail = 0; const ok = (c, m) => { c ? pass++ : fail++; console.log(c ? '  ✓' : '  ✗ FAIL:', m); };
+const r = await p.evaluate(async () => { const G = window.__wc.game, S = G.me.S, out = {}; const sl = (ms) => new Promise((r) => setTimeout(r, ms));
+  G.settings.cinematic = true; G.mcamCool = 0; G.cine.t = 0; const pos = new G.camera.position.constructor(S.x, 6, S.z - 60);
+  const mesh = new (G.camera.constructor.prototype.constructor === undefined ? Object : Object)(); const P = { id: 777001, ty: 'm', w: 'missile', owner: G.me.id, mesh: new G.camera.position.constructor ? G.scene.children[0].clone() : null, pos, sx: S.x, sy: 6, sz: S.z - 60, vx: 0, vy: 0, vz: -230, st: performance.now() / 1000, trail: 0 };
+  G.projs.set(P.id, P); const iv = setInterval(() => { if (!window.__stopFake) { P.pos.z -= 6; G.projs.set(P.id, P); } }, 30); const og = G.projs.get.bind(G.projs); G.projs.get = (k) => (k === P.id && !window.__stopFake ? P : og(k)); G.startMissileCam(P.id); out.started = !!G.mcam; await sl(300); G.projs.set(P.id, P); for (let i = 0; i < 25; i++) { P.pos.z -= 6; G.missileCam(0.05, G.me); } out.ts = G.timeScale; out.phase1 = G.mcam?.phase; out.camMoved = Math.hypot(G.camera.position.x - S.x, G.camera.position.z - S.z) > 20;
+  window.__stopFake = true; clearInterval(iv); G.projs.delete(P.id); await sl(500); out.phase2 = G.mcam?.phase; await sl(3500); out.ended = !G.mcam; out.tsEnd = G.timeScale; out.cls = document.body.classList.contains('cine'); G.projs.delete(P.id);
+  G.startMissileCam(1); out.cool = !G.mcam; return out; });
+ok(r.started, 'missile cam starts on own missile'); ok(r.ts < 0.7, `slow motion engaged (time scale ${r.ts?.toFixed(2)})`); ok(r.phase1 === 'fly' && r.camMoved, 'camera rides behind the missile');
+ok(r.phase2 === 'hit', 'switches to impact view when the missile is gone'); ok(r.ended && r.tsEnd === 1 && !r.cls, 'ends cleanly, speed and letterbox restored'); ok(r.cool, 'cool-down prevents back-to-back cinematics');
+const tc = await p.evaluate(() => { const u = window.__wc.ui; document.querySelector('#toasts').innerHTML = ''; for (let i = 0; i < 12; i++) u.toast('🏅 Achievement ' + i, 'ach'); const n1 = document.querySelectorAll('#toasts .toast').length; for (let i = 0; i < 5; i++) u.toast('same', 'gold'); const same = [...document.querySelectorAll('#toasts .toast')].filter((e) => e.dataset.m === 'same').length; const box = document.querySelector('#toasts').getBoundingClientRect(); return { n1, same, h: box.height, vh: innerHeight }; });
+ok(tc.n1 <= 3, `a burst of 12 achievements shows at most 3 (${tc.n1})`); ok(tc.same <= 1, 'identical toasts merge (x5)'); ok(tc.h < tc.vh * 0.3, `toast stack stays small (${Math.round(tc.h)} of ${tc.vh}px)`);
+console.log(`\n${pass} passed, ${fail} failed`); console.log('errors:', errs.filter((e) => !/MIME/.test(e)).slice(0, 4).join(' | ').slice(0, 400)); await b.close(); process.exit(fail ? 1 : 0);

@@ -4,7 +4,7 @@ import { PostFX } from './postfx.js';
 import { World } from './world3d.js';
 import { FX } from './fx.js';
 import { MonsterFx } from './monsterfx.js';
-if (typeof window !== 'undefined') window.__wcDbg = { buildShip, animateShip };
+if (typeof window !== 'undefined') window.__wcDbg = { buildShip, animateShip, addHitMark, splitShip, canSplit };
 import { Audio } from './audio.js';
 import { Threat, bearingOf, compass } from './threat.js';
 import { Callouts } from './callouts.js';
@@ -15,6 +15,7 @@ import { WEAPONS, G } from '../../shared/data.js';
 import { DEF_BY_ID } from '../../shared/ai_defs.js';
 import { effectiveStats, stepShip, newShipState, wrapAngle, shellSpeed } from '../../shared/physics.js';
 import { pushOut } from '../../shared/collide.js';
+import { addHitMark, splitShip, canSplit, tickDamage } from './shipdmg.js';
 import { localWeather, nightFactor, waveParams, ISLANDS, ISLAND_BY_ID } from '../../shared/world.js';
 import { Net, send, onMsg } from './net.js';
 import { Hud, TacticalMap } from './hud.js';
@@ -36,7 +37,7 @@ export class Game {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: this.preset.q >= 1, powerPreference: 'high-performance', alpha: false });
     this.basePR = Math.min(devicePixelRatio || 1, Perf.on ? 0.75 : this.preset.pr); this.prScale = 1;
     this.renderer.setPixelRatio(this.basePR); this.renderer.setSize(innerWidth, innerHeight, false);
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 0.95;
+    this.renderer.localClippingEnabled = true; this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 0.95;
     this.renderer.shadowMap.enabled = this.preset.q >= 2; this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.camera = new THREE.PerspectiveCamera(this.settings.fov || 65, innerWidth / innerHeight, 0.5, 9000); this.camera.userData.focus = new THREE.Vector3();
     this.world = new World(this.renderer, this.preset.q); this.scene = this.world.scene; this.scene.add(this.camera);
@@ -131,6 +132,7 @@ export class Game {
     for (const p of m.pr) {
       const [id, ty, w, x, yy, z, vx, vy, vz, owner] = p; pseen.add(id); let P = this.projs.get(id);
       if (!P && me?.S && owner !== me.id) { const dd = Math.hypot(x - me.S.x, z - me.S.z); if (ty === 't' && dd < 1600) Callouts.say('torpedo'); else if (ty === 'm' && dd < 2600) Callouts.say('missile'); }
+      if (!P && me?.S && owner === me.id && ty === 'm') this.startMissileCam(id);
       if (!P) { P = { id, ty, w, owner, mesh: this.buildProjMesh(ty, w), pos: new THREE.Vector3(x, yy, z), age: 0, trail: 0 }; this.scene.add(P.mesh); this.projs.set(id, P); }
       if (me?.S && owner !== me.id && (ty === 't' || ty === 'm') && Math.hypot(x - me.S.x, z - me.S.z) < 3000) this.threat.pulse('p' + id, x, z, ty === 't' ? 'TORPEDO' : 'MISSILE', 0.6, 'proj');
       P.sx = x; P.sy = yy; P.sz = z; P.vx = vx; P.vy = vy; P.vz = vz; P.st = now;
@@ -138,7 +140,7 @@ export class Game {
     for (const [id, P] of this.projs) if (!pseen.has(id)) { this.scene.remove(P.mesh); this.projs.delete(id); }
     for (const ev of m.ev) this.handleEvent(ev);
   }
-  removeEnt(E) { if (E.mesh) { this.scene.remove(E.mesh.root || E.mesh); E.mesh.root && disposeShip(E.mesh); } }
+  removeEnt(E) { E.split?.dispose(); E.split = null; if (E.mesh) { this.scene.remove(E.mesh.root || E.mesh); E.mesh.root && disposeShip(E.mesh); } }
   buildEntMesh(E, e) {
     this.removeEnt(E); E.k = e.k; let mesh;
     if (e.k && DEF_BY_ID[e.k]) { E.def = DEF_BY_ID[e.k]; mesh = buildShip(E.def, { paint: e.p, flag: e.r === 'e' ? 'flag_pirate' : 'flag_default' }); mesh.root.rotation.order = 'YXZ'; }
@@ -185,7 +187,7 @@ export class Game {
           setTimeout(() => { fx.explosion(ev.x + fx.rnd(6), ev.y + 4, ev.z + fx.rnd(6), size * 0.8, !!ev.air); }, 90); fx.addRing(ev.x, ev.z, 4 * size, 90 * size, 1.1, 0xffe2b0); fx.debris(ev.x, ev.y + 3, ev.z, 14, size * 0.7); fx.fire(ev.x, ev.y + 2, ev.z, size); fx.shakeAt(ev.x, ev.y, ev.z, size);
           const m0 = this.me; if (m0?.S && dist(ev.x, ev.z) < 900) fx.shake = Math.max(fx.shake || 0, Math.min(1, size * 0.25)); if (ev.w) { fx.splash(ev.x, ev.z, size * 1.6); fx.addRing(ev.x, ev.z, 3 * size, 60 * size, 1.6, 0xcfe9ff); } } if (ev.w) fx.splash(ev.x, ev.z, size); Audio.sfx('expl', { x: ev.x, y: ev.y, z: ev.z }, size, dist(ev.x, ev.z)); break; }
       case 'sp': fx.splash(ev.x, ev.z, ev.s === 2 ? 2.2 : 1); Audio.sfx('splash', { x: ev.x, y: 0, z: ev.z }, ev.s === 2 ? 1.6 : 0.8); break;
-      case 'hit': { if (me && ev.a === me.id) { this.combatT = this.t; this.showHit(ev.d, ev.c); } const hk = clamp(ev.d / 120, 0.4, 3); for (let i = 0; i < Math.round(5 * hk); i++) fx.nrm.add(ev.x + fx.rnd(1.5), ev.y, ev.z + fx.rnd(1.5), fx.rnd(5), 3 + Math.random() * 7, fx.rnd(5), 1.4 + Math.random(), 1.6 * hk, 7 * hk, [0.25, 0.23, 0.2, 0.7], [0.08, 0.08, 0.08, 0], -0.5, 0.5); this.flashAt(ev.x, ev.y + 3, ev.z, 600 * hk); if (hk > 1.6) fx.debris(ev.x, ev.y, ev.z, 6, hk * 0.5);
+      case 'hit': { if (me && ev.a === me.id) { this.combatT = this.t; this.showHit(ev.d, ev.c); } { const TE = me && ev.t === me.id ? me : this.ents.get(ev.t); if (TE?.mesh && TE.def && ev.d >= 6) addHitMark(TE.mesh, TE.def, ev.x, ev.y, ev.z, ev.d); } const hk = clamp(ev.d / 120, 0.4, 3); for (let i = 0; i < Math.round(5 * hk); i++) fx.nrm.add(ev.x + fx.rnd(1.5), ev.y, ev.z + fx.rnd(1.5), fx.rnd(5), 3 + Math.random() * 7, fx.rnd(5), 1.4 + Math.random(), 1.6 * hk, 7 * hk, [0.25, 0.23, 0.2, 0.7], [0.08, 0.08, 0.08, 0], -0.5, 0.5); this.flashAt(ev.x, ev.y + 3, ev.z, 600 * hk); if (hk > 1.6) fx.debris(ev.x, ev.y, ev.z, 6, hk * 0.5);
         for (let i = 0; i < 6; i++) fx.add.add(ev.x, ev.y, ev.z, fx.rnd(14), Math.random() * 14, fx.rnd(14), 0.35, 1.0, 0.2, [1, 0.9, 0.5, 1], [1, 0.4, 0, 0], 20, 0.3); Audio.sfx('hit', { x: ev.x, y: ev.y, z: ev.z }, 1);
         if (me && ev.a === me.id) this.myHit.set(ev.t, this.t);
         if (me && ev.t === me.id) { if (me.you && ev.d >= me.you.mhp * 0.3) this.slowMo(1.0, 0.3); this.onHitMe(ev, me); this.dmgFlash = Math.min(1, 0.3 + ev.d / 400); fx.shake = Math.max(fx.shake, Math.min(1, ev.d / 300)); }
@@ -284,9 +286,10 @@ export class Game {
     // -- wave params + own mesh pose
     const P = waveParams(w.windDir, lw.sea); this.world.wp = P;
     this.poseShip(me.mesh, def, S.x, S.z, S.hdg, S.depth, dt, me.alive ? 0 : (me.sinkT += dt), true, me.you ? me.you.hp / me.you.mhp : 1);
-    this.sinkFx(me, me.mesh, def, me.sinkT, dt);
+    if (me.alive && (me.split || me.splitTried)) { me.split?.dispose(); me.split = null; me.splitTried = false; me.broke = false; me.mesh.root.visible = true; }
+    this.sinkFx(me, me.mesh, def, me.sinkT, dt); tickDamage(this.t);
     // -- camera
-    this.updateCamera(dt, me);
+    this.updateCamera(dt, me); this.missileCam(dt, me);
     // -- aim point = camera crosshair ray ∩ sea plane
     const dir = cam.getWorldDirection(tmpV2); let ax, az; const sel = me.you?.wp?.[this.sel]; const maxR = sel ? WEAPONS[sel.id].range : 1500;
     if (dir.y < -0.012) { const k = -cam.position.y / dir.y; ax = cam.position.x + dir.x * k; az = cam.position.z + dir.z * k; const d = Math.hypot(ax - S.x, az - S.z); if (d > maxR * 1.15) { ax = S.x + (ax - S.x) / d * maxR * 1.15; az = S.z + (az - S.z) / d * maxR * 1.15; } }
@@ -386,6 +389,8 @@ export class Game {
   // Sinking: the hull breaks (one big blast), burns, vents steam and bubbles as she goes under. Cosmetic, client-side only.
   sinkFx(h, mesh, def, sinkT, dt) {
     if (sinkT <= 0 || !mesh?.root) return; const L = def.len, dur = L > 150 ? 14 : 9, root = mesh.root, fx = this.fx, q = this.preset.fx; root.updateMatrixWorld();
+    if (!h.splitTried) { h.splitTried = true; if (canSplit(def) && this.preset.q >= 1) { try { h.split = splitShip(this.scene, mesh, def); } catch (e) { h.split = null; root.visible = true; } if (h.split) { h.split.breakPoint(tmpV); fx.explosion(tmpV.x, tmpV.y, tmpV.z, clamp(L / 55, 1, 3.8), false); fx.debris(tmpV.x, tmpV.y, tmpV.z, 24, 2.0); this.flashAt(tmpV.x, tmpV.y, tmpV.z, 4200); if (L > 60) Audio.sfx('groan', { x: tmpV.x, y: 3, z: tmpV.z }, 2); } } }
+    if (h.split) { h.split.update(dt, sinkT, root); if (sinkT < dur * 0.9 && Math.random() < dt * 26 * q) { h.split.breakPoint(tmpV); tmpV.x += (Math.random() - 0.5) * def.beam * 0.7; tmpV.y += (Math.random() - 0.3) * def.height * 0.5; fx.fire(tmpV.x, tmpV.y, tmpV.z, Math.max(0.8, L / 80)); } }
     if (!h.broke && sinkT > dur * 0.3) { h.broke = true; tmpV.set(0, def.height * 0.4, 0); root.localToWorld(tmpV); fx.explosion(tmpV.x, tmpV.y, tmpV.z, clamp(L / 70, 0.8, 3.2), false); fx.debris(tmpV.x, tmpV.y, tmpV.z, 16, 1.6); this.flashAt(tmpV.x, tmpV.y, tmpV.z, 3200); if (L > 70) Audio.sfx('groan', { x: tmpV.x, y: tmpV.y, z: tmpV.z }, 1); }
     if (sinkT < dur * 0.85 && Math.random() < dt * 24 * q) { tmpV.set((Math.random() - 0.5) * def.beam * 0.6, def.height * (0.25 + Math.random() * 0.5), (Math.random() - 0.5) * L * 0.8); root.localToWorld(tmpV); fx.fire(tmpV.x, tmpV.y, tmpV.z, Math.max(0.6, L / 90)); }
     if (sinkT > dur * 0.4 && Math.random() < dt * 30 * q) { tmpV.set((Math.random() < 0.5 ? -1 : 1) * def.beam * 0.5, 0.4, (Math.random() - 0.5) * L * 0.9); root.localToWorld(tmpV); fx.spray(tmpV.x, 0.6, tmpV.z, tmpV.x - root.position.x, tmpV.z - root.position.z); fx.bubble(tmpV.x, 0.2, tmpV.z); }
@@ -473,6 +478,34 @@ export class Game {
     const me = this.me, y = me.you, S = me.S; const ents = []; for (const E of this.ents.values()) if (E.last) ents.push({ id: E.id, x: E.x ?? E.last.x, z: E.z ?? E.last.z, h: E.h ?? E.last.h, r: E.r, a: E.dead ? 1 : 0, d: E.last.d, mon: E.def?.monster ? 1 : 0, n: E.n });
     const range = clamp(me.st.radar * (me.you?.cp?.radar > 0 ? 1 : 0.3), 600, 4000);
     return { you: { ...y, x: S.x, z: S.z, h: S.hdg, sonarRange: me.def.sonar || 0 }, def: me.def, ents, crates: this.crates.list, range, mission: this.mission, lockId: y.lock, lockT: y.lt || null, weaponsManual: this.weaponsManual(), sel: this.sel, thr: this.controls.s.thr, speedKn: Math.round(Math.abs(S.spd) * 1.944), hdgDeg: Math.round(((S.hdg * 180) / Math.PI + 360) % 360), alive: me.alive, alliance: this.alliance, fps: this.fps, ping: Net.ping, showFps: this.settings.showFps, terr: this.terr, allianceNames: this.allianceNames };
+  }
+  // ---- missile cam: a short cinematic that rides behind YOUR missile in slow motion and lingers on the impact.
+  // Purely visual: the simulation and your controls stay real-time, and one tap on SKIP (or any key) ends it.
+  startMissileCam(id) {
+    if (this.settings.cinematic === false || this.mcam || this.t < (this.mcamCool || 0) || this.map?.open || !this.me?.alive || (this.cine?.t || 0) > 0) return;
+    this.mcam = { id, t: 0, phase: 'fly', hold: 0, lp: new THREE.Vector3(), dir: new THREE.Vector3(0, 0, -1), cp: this.camera.position.clone() };
+    this.mcamCool = this.t + 14; document.body.classList.add('cine');
+    let chip = document.getElementById('h-skipcam'); if (!chip) { chip = document.createElement('button'); chip.id = 'h-skipcam'; chip.textContent = 'SKIP ▸'; document.body.appendChild(chip); chip.addEventListener('pointerdown', (e) => { e.stopPropagation(); this.endMissileCam(); }); }
+    chip.classList.add('on'); if (!this._mcKey) { this._mcKey = (e) => { if (this.mcam && ['Escape', 'Space', 'KeyC', 'Enter'].includes(e.code)) this.endMissileCam(); }; addEventListener('keydown', this._mcKey); }
+  }
+  endMissileCam() { if (!this.mcam) return; this.mcam = null; this.timeScale = 1; document.body.classList.remove('cine'); document.getElementById('h-skipcam')?.classList.remove('on'); }
+  missileCam(dt, me) {
+    const c = this.mcam; if (!c) return; if (!me?.alive || this.map?.open) { this.endMissileCam(); return; }
+    const cam = this.camera; c.t += dt; const P = this.projs.get(c.id);
+    if (c.phase === 'fly') {
+      if (!P) { c.phase = 'hit'; c.hold = 0; }
+      else {
+        c.lp.copy(P.pos); const sp = Math.hypot(P.vx, P.vy, P.vz); if (sp > 1) c.dir.set(P.vx / sp, P.vy / sp, P.vz / sp);
+        const rx = -c.dir.z, rz = c.dir.x, rl = Math.hypot(rx, rz) || 1;
+        tmpV.set(P.pos.x - c.dir.x * 26 + rx / rl * 6, P.pos.y - c.dir.y * 26 + 6, P.pos.z - c.dir.z * 26 + rz / rl * 6); tmpV.y = Math.max(tmpV.y, 2.2 + this.world.waveH(tmpV.x, tmpV.z, this.t));
+        c.cp.lerp(tmpV, 1 - Math.exp(-dt * 5)); cam.position.copy(c.cp); cam.lookAt(P.pos.x + c.dir.x * 70, P.pos.y + c.dir.y * 70 - 1, P.pos.z + c.dir.z * 70);
+        this.timeScale += (0.38 - this.timeScale) * Math.min(1, dt * 5); if (c.t > 5.5) this.endMissileCam();
+      }
+    }
+    if (c.phase === 'hit' && this.mcam) {
+      c.hold += dt; tmpV.set(c.lp.x - c.dir.x * 55, Math.max(c.lp.y + 14, 3), c.lp.z - c.dir.z * 55); c.cp.lerp(tmpV, 1 - Math.exp(-dt * 1.5)); cam.position.copy(c.cp); cam.lookAt(c.lp.x, c.lp.y + 4, c.lp.z);
+      this.timeScale += ((c.hold < 1.4 ? 0.2 : 1) - this.timeScale) * Math.min(1, dt * 4); if (c.hold > 2.2) this.endMissileCam();
+    }
   }
   slowMo(dur, k, force) { // cinematic slow motion: effects, particles, water and animation slow down; the authoritative sim and your controls stay real-time
     const c = this.cine; if (this.settings.cinematic === false) return; if (!force && (c.cool > 0 || c.t > 0)) return; c.t = c.dur = dur; c.k = k; c.cool = dur + 7; document.body.classList.add('cine');

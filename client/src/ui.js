@@ -20,7 +20,14 @@ const FLAG_IDS = Object.keys(FLAGS);
 export class UI {
   constructor(ctx) { this.c = ctx; this.root = document.getElementById('app'); this.me = null; this.panel = 'home'; this.sel = null; this.lbType = 'xp'; this.alTab = 'info'; this.missionTab = 'campaign'; }
   get settings() { return this.c.settings; }
-  toast(msg, cls = '') { const t = document.createElement('div'); t.className = 'toast ' + cls; t.textContent = msg; $('#toasts').appendChild(t); setTimeout(() => t.remove(), 4200); if (cls === 'gold') Audio.sfx('coin'); }
+  // Toasts are compact, de-duplicated (x2, x3) and capped, so a burst of rewards / achievements can never cover the battle view.
+  toast(msg, cls = '') {
+    const box = $('#toasts'); if (!box) return; const same = [...box.children].find((e) => e.dataset.m === msg);
+    if (same) { const n = (+same.dataset.n || 1) + 1; same.dataset.n = n; same.textContent = `${msg}  ×${n}`; clearTimeout(same._t); same._t = setTimeout(() => same.remove(), 2600); return; }
+    const t = document.createElement('div'); t.className = 'toast ' + cls; t.textContent = msg; t.dataset.m = msg; box.appendChild(t);
+    const max = document.body.classList.contains('touch') ? 2 : 3; while (box.children.length > max) box.firstChild.remove();
+    t._t = setTimeout(() => t.remove(), cls === 'ach' ? 3600 : 2800); if (cls === 'gold' || cls === 'ach') Audio.sfx('coin');
+  }
   async run(p, ok) { try { const r = await p; if (ok) this.toast(ok); return r; } catch (e) { this.toast(e.message, 'bad'); return null; } }
   clear() { this.root.querySelectorAll('.screen,#menu,#yard,.modal').forEach((e) => e.remove()); }
   modal(html, onMount) { const m = document.createElement('div'); m.className = 'modal'; m.innerHTML = `<div class="card">${html}</div>`; document.body.appendChild(m); m.addEventListener('pointerdown', (e) => { if (e.target === m && !m.dataset.sticky) m.remove(); }); onMount?.(m); return m; }

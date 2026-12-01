@@ -25,7 +25,7 @@ input[type=range]{width:100%;accent-color:var(--g)}
 #loading .bar i{display:block;height:100%;width:5%;background:var(--g);transition:width .3s}
 #ldmsg{color:var(--dim);font-size:13px}
 #toasts{position:fixed;top:calc(var(--safe-t) + 10px);left:50%;transform:translateX(-50%);z-index:60;display:flex;flex-direction:column;gap:6px;pointer-events:none;align-items:center}
-.toast{background:rgba(6,18,28,.92);border:1px solid var(--g);padding:8px 16px;border-radius:4px;animation:tin .25s;max-width:80vw;text-align:center}
+.toast{background:rgba(6,18,28,.82);border:1px solid var(--g);padding:5px 12px;border-radius:4px;animation:tin .25s;max-width:60vw;text-align:center;font-size:13px}.toast.ach{border-color:var(--a);color:#ffe2a8;font-size:12px;padding:4px 10px;opacity:.92}body.touch #toasts{top:calc(var(--safe-t) + 46px);left:auto;right:calc(var(--safe-r) + 10px);transform:none;align-items:flex-end}body.touch .toast{font-size:11px;padding:3px 9px;max-width:42vw}
 .toast.bad{border-color:var(--r);color:#ffc9c9}.toast.gold{border-color:var(--a);color:#ffe2a8}
 @keyframes tin{from{opacity:0;transform:translateY(-8px)}}
 /* menu */
@@ -223,7 +223,7 @@ body.cine::before,body.cine::after{height:9vh}
 #touch .tb.oor{opacity:.5;border-color:#ff5a4a;background:rgba(90,16,12,.6)}
 #touch .tb.oor::after{content:"✖";position:absolute;right:6px;top:2px;font-size:14px;color:#ff8a7a}
 
-#h-banner{position:fixed;left:50%;top:22%;transform:translateX(-50%) scale(.6);z-index:60;pointer-events:none;opacity:0;font:900 clamp(26px,6vw,58px)/1 Rajdhani,system-ui,sans-serif;letter-spacing:.12em;text-shadow:0 0 18px currentColor,0 3px 0 #000;white-space:nowrap}
+#h-banner{position:fixed;left:50%;top:14%;transform:translateX(-50%) scale(.6);z-index:60;pointer-events:none;opacity:0;font:900 clamp(18px,3.6vw,34px)/1 Rajdhani,system-ui,sans-serif;letter-spacing:.12em;text-shadow:0 0 18px currentColor,0 3px 0 #000;white-space:nowrap}
 #h-banner.on{animation:bnr 2.2s ease-out forwards}
 #h-banner.streak{color:#ff8a2a}
 #h-banner.win{color:#ffd84a}
@@ -292,3 +292,5 @@ body.hud-simple #h-weap:not(.wopen) .wp.on::after{content:'▾';margin-left:6px;
 body.hud-simple #h-weap{min-width:0}
 /* Simple HUD: opened weapon picker floats in the clear middle area so it never covers cruise / scope / fire */
 body.hud-simple #h-weap.wopen{position:fixed!important;left:50%!important;right:auto!important;top:26%!important;bottom:auto!important;transform:translateX(-58%);z-index:60;max-width:52vw}
+
+#h-skipcam{position:fixed;right:calc(var(--safe-r,0px) + 14px);bottom:calc(var(--safe-b,0px) + 90px);z-index:62;display:none;padding:7px 14px;border-radius:16px;border:1px solid rgba(255,255,255,.5);background:rgba(0,0,0,.55);color:#fff;font:700 12px system-ui,sans-serif;letter-spacing:.1em}#h-skipcam.on{display:block}
