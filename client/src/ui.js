@@ -2,6 +2,7 @@
 import { api, setToken, Net, send, discordUrl, openDiscord, DISCORD_RE } from './net.js';
 import { SHIPS, SHIP_BY_ID, CATEGORIES, CAT_UNLOCK, UPGRADE_CATS, UPGRADE_TIERS, upgradeCost, swapOptions, slotLoadout, WEAPONS, shipSlots, LOGIN_REWARDS, TAGLINE, MISSION_HOW, CAMPAIGN } from '../../shared/data.js';
 import { Audio } from './audio.js';
+import { Ads } from './ads.js';
 import { speedMul } from '../../shared/physics.js';
 import { Tutorial } from './tutorial.js';
 import { Voice } from './voice.js';
@@ -35,7 +36,7 @@ export class UI {
 
   // ================================================================ auth
   showAuth(msg = '') {
-    this.clear(); this.c.game.showMenu();
+    Ads.banner(false); this.clear(); this.c.game.showMenu();
     const d = document.createElement('div'); d.className = 'screen'; d.innerHTML = `<div class="card" style="width:min(380px,92vw)"><div class="logo" style="font-size:26px;text-align:center">WARSHIP COMMAND</div><div class="tag" style="text-align:center;margin-bottom:14px">${TAGLINE}</div>
       <div class="tabs"><button class="on" data-m="login">Login</button><button data-m="register">Register</button></div>
       <input id="au-u" type="text" placeholder="Username" maxlength="16" autocomplete="username" style="margin-bottom:8px"><input id="au-p" type="password" placeholder="Password" autocomplete="current-password" style="margin-bottom:8px">
@@ -63,7 +64,7 @@ export class UI {
     $('#nav').innerHTML = nav.map(([k, l]) => `<button data-p="${k}" class="${k === this.panel ? 'on' : ''}">${l}</button>`).join('');
     $('#nav').querySelectorAll('button').forEach((b) => (b.onclick = () => { Audio.sfx('ui'); if (b.dataset.p === 'yard') this.showYard(); else this.showMenu(b.dataset.p); }));
     $('#m-out').onclick = () => this.c.onLogout(); $('#m-exit').onclick = () => quitGame();
-    await this['p_' + this.panel]?.($('#panel'));
+    await this['p_' + this.panel]?.($('#panel')); Ads.banner(this.panel === 'home');
     if (m.loginAvailable && !this.shownDaily) { this.shownDaily = true; this.dailyModal(); }
   }
   dailyModal() {
@@ -82,12 +83,15 @@ export class UI {
     p.innerHTML = `<h2>WELCOME, ${esc(m.username).toUpperCase()}</h2><div class="pstrip"><span>⭐ Level <b>${m.level}</b></span><span>🪙 <b>${fmt(m.gold)}</b></span><span>🔥 Login streak <b>${m.loginStreak || 0}</b></span><span>🎯 Missions cleared <b>${ms.filter((x) => x.completions > 0).length}</b>/${ms.length}</span></div>${hero}
       <button class="pri" id="home-play" style="width:100%;font-size:22px;padding:16px;margin:4px 0 12px">▶ PLAY</button>
       <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px">${tiles.map(([k, i, t, d]) => `<button class="tile" data-go="${k}" style="text-align:left;cursor:pointer"><div style="font-size:22px">${i}</div><b>${t}</b><div class="hint sm">${d}</div></button>`).join('')}
-      <button class="tile" id="home-tut" style="text-align:left;cursor:pointer"><div style="font-size:22px">❓</div><b>How to play</b><div class="hint sm">Replay the tutorial</div></button></div>
+      <button class="tile" id="home-tut" style="text-align:left;cursor:pointer"><div style="font-size:22px">❓</div><b>How to play</b><div class="hint sm">Replay the tutorial</div></button>${Ads.available ? `<button class="tile" id="home-ad" style="text-align:left;cursor:pointer"><div style="font-size:22px">📺</div><b>Watch an ad</b><div class="hint sm" id="home-ad-h">Free gold (optional)</div></button>` : ''}</div>
       <div class="tag" style="margin-top:12px;font-size:12px">Developed by Sourabh Tilawat</div>`;
     const go = (k) => { Audio.sfx('ui'); if (k === 'yard') this.showYard(); else this.showMenu(k); };
     const hc = $('#home-camp', p); if (hc && nm) hc.onclick = () => this.c.deploy({ spawn: 'spawn', mission: nm.id, fleet: localStorage.getItem('wc_fleet') || '' });
     $('#home-play', p).onclick = () => go('deploy'); p.querySelectorAll('[data-go]').forEach((b) => (b.onclick = () => go(b.dataset.go)));
     $('#home-tut', p).onclick = () => { document.querySelectorAll('.modal').forEach((x) => x.remove()); Tutorial.show(); };
+    const ad = $('#home-ad', p); if (ad) { const h = $('#home-ad-h', p), st = await api('/ads/status').catch(() => null);
+      const lab = (s) => (h.textContent = !s ? 'Free gold (optional)' : s.left <= 0 ? 'Daily limit reached' : s.wait > 0 ? `Next in ${Math.ceil(s.wait / 60)} min` : `+${s.gold} gold`); lab(st);
+      ad.onclick = async () => { if (ad.disabled) return; ad.disabled = true; try { const r = await Ads.watchForReward(); if (r) { this.toast(`+${r.gold} gold`, 'gold'); this.showMenu('home'); return; } this.toast('Ad closed before it finished, no reward'); } catch (e) { this.toast(e.message || 'Ad failed'); } ad.disabled = false; lab(await api('/ads/status').catch(() => null)); }; }
   }
   async p_deploy(p) {
     const m = this.me; const ow = m.owned.find((o) => o.shipId === m.activeShip); const def = SHIP_BY_ID[m.activeShip]; const rooms = (await this.run(api('/rooms'))) || [];
@@ -104,7 +108,7 @@ export class UI {
 
   // ================================================================ shipyard
   async showYard() {
-    this.clear(); this.c.game.showYard(); this.me = await this.run(api('/me')); if (!this.me) return this.showMenu();
+    Ads.banner(false); this.clear(); this.c.game.showYard(); this.me = await this.run(api('/me')); if (!this.me) return this.showMenu();
     const m = this.me; this.sel = this.sel && SHIP_BY_ID[this.sel] ? this.sel : m.activeShip; const el = document.createElement('div'); el.id = 'yard'; this.root.appendChild(el); this.yardEl = el; this.renderYard();
   }
   renderYard() {

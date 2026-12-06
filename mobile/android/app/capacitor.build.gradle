@@ -8,4 +8,5 @@ android {
 
 dependencies {
     implementation project(':capacitor-app')
+    implementation project(':capacitor-community-admob')
 }

@@ -1,4 +1,5 @@
 // REST API: accounts, shipyard, economy, missions board, alliances, leaderboards, moderation.
+import crypto from 'node:crypto';
 import express from 'express';
 import * as DB from './db.js';
 import * as AL from './alliance.js';
@@ -91,6 +92,30 @@ export function makeApi(hub) {
       return { streak, reward: rw };
     });
   }));
+
+  // ---------- rewarded ads: the server owns the reward. A ticket is issued before the ad, claimed after it,
+  // and must be at least AD_MIN_WATCH seconds old, single use, rate-limited (cooldown + daily cap).
+  // NOTE: without AdMob server-side verification (needs a public callback URL) this caps abuse but cannot prove an ad was watched.
+  const AD_REWARD = { gold: 300 }, AD_COOLDOWN = 300, AD_DAILY_MAX = 8, AD_MIN_WATCH = 12, AD_TICKET_TTL = 900;
+  const adState = (pid) => { const now = DB.nowSec();
+    const last = DB.q.get('SELECT claimed FROM ad_rewards WHERE player_id=? AND claimed IS NOT NULL ORDER BY claimed DESC LIMIT 1', pid)?.claimed || 0;
+    const today = DB.q.get('SELECT COUNT(*) AS n FROM ad_rewards WHERE player_id=? AND claimed>=?', pid, now - (now % 86400)).n;
+    return { now, wait: Math.max(0, last + AD_COOLDOWN - now), left: Math.max(0, AD_DAILY_MAX - today) }; };
+  r.get('/ads/status', auth, wrap((req) => { const s = adState(req.p.id); return { gold: AD_REWARD.gold, wait: s.wait, left: s.left }; }));
+  r.post('/ads/ticket', auth, limit('adt', 20), wrap((req) => {
+    const s = adState(req.p.id); if (s.left <= 0) throw new Error('No more ad rewards today'); if (s.wait > 0) throw new Error(`Next ad reward in ${s.wait}s`);
+    const nonce = crypto.randomBytes(12).toString('hex');
+    DB.q.run('DELETE FROM ad_rewards WHERE player_id=? AND claimed IS NULL', req.p.id);
+    DB.q.run('INSERT INTO ad_rewards(player_id,nonce,issued) VALUES(?,?,?)', req.p.id, nonce, s.now); return { nonce };
+  }));
+  r.post('/ads/claim', auth, limit('adc', 20), wrap((req) => DB.tx(() => {
+    const t = DB.q.get('SELECT * FROM ad_rewards WHERE player_id=? AND nonce=?', req.p.id, String(req.body?.nonce || ''));
+    if (!t || t.claimed) throw new Error('Invalid or used ad ticket'); const s = adState(req.p.id);
+    if (s.now - t.issued < AD_MIN_WATCH) throw new Error('Ad not finished'); if (s.now - t.issued > AD_TICKET_TTL) throw new Error('Ad ticket expired');
+    if (s.left <= 0 || s.wait > 0) throw new Error('Ad reward not available yet');
+    DB.q.run('UPDATE ad_rewards SET claimed=? WHERE id=?', s.now, t.id); DB.addCurrency(req.p.id, 'gold', AD_REWARD.gold, 'rewarded ad');
+    return { gold: AD_REWARD.gold, wait: AD_COOLDOWN, left: s.left - 1 };
+  })));
 
   // ---------- shipyard (all purchases are validated + charged server-side in a DB transaction)
   const owned = (pid, shipId) => DB.q.get('SELECT * FROM ships_owned WHERE player_id=? AND ship_id=?', pid, shipId);

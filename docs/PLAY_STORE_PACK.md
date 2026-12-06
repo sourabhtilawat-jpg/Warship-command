@@ -14,7 +14,7 @@ Everything below is ready to paste into Play Console. Items in **[BRACKETS]** ar
 | App or game | Game |
 | Category | Games → Action (alternative: Strategy) |
 | Free or paid | Free |
-| Contains ads | No |
+| Contains ads | **Yes** (Google AdMob: home-menu banner + opt-in rewarded video, never in battle) |
 | In-app purchases | No real-money purchases in this build (gold and tokens are earned in play) |
 | Contact email | **[your support email]** |
 | Website (optional) | **[URL]** |
@@ -54,7 +54,7 @@ PLAY YOUR WAY
 • Voice chat with your crew (optional, microphone permission only when you use it)
 • Built for phones: touch controls designed for landscape play
 
-Free to play. No ads.
+Free to play. Contains ads (optional rewarded video for bonus gold; never during battles).
 ```
 *(Edit the list if a feature is not live at release — Play rejects descriptions that promise things the app does not do.)*
 
@@ -78,7 +78,7 @@ What we collect
 • Technical data: basic server logs (time, request and error information) used to run and secure the game.
 
 What we do not collect
-• No location, contacts, photos, advertising ID or device identifiers for advertising. No ads are shown and no data is sold or shared for advertising.
+• No location, contacts or photos. Google AdMob shows ads and may use your advertising ID; we do not sell personal data.
 
 Permissions
 • Microphone: only for voice chat, and only when you start it.
@@ -131,7 +131,7 @@ Collected data types:
 
 Not collected: location, contacts, photos, files, financial info, health, device or other IDs.
 
-*(If you later add a crash reporter, ads or analytics, this form must be updated first.)*
+**Ads are now in the app, so ALSO tick:** Device or other IDs → Device or other IDs (advertising ID). Collected + Shared (with Google AdMob), not optional, purpose: Advertising or marketing. Also App info and performance → none unless a crash reporter is added.
 
 ---------------------------------------------------------------------
 
@@ -216,7 +216,7 @@ Re-run the "build" workflow; it will then produce a signed `.aab` ready to uploa
 
 1. Create developer account → verify identity.
 2. Create app → fill basics (section 1).
-3. App content: privacy policy URL, ads (No), data safety (section 4), content rating (section 5), target audience (13+ / 18+ not "children"), news app (No), government app (No), account deletion URL.
+3. App content: privacy policy URL, ads (Yes), data safety (section 4), content rating (section 5), target audience (13+ / 18+ not "children"), news app (No), government app (No), account deletion URL.
 4. Store listing: text (section 2) + graphics (section 6).
 5. Upload the **signed .aab** to **Internal testing** first → install on your own phone from the link and test.
 6. Promote to **Closed testing** → gather 12+ testers for 14 days (if personal account).

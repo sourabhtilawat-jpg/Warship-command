@@ -4,4 +4,5 @@
     <string name="title_activity_main">Warship Command</string>
     <string name="package_name">com.warshipcommand.game</string>
     <string name="custom_url_scheme">com.warshipcommand.game</string>
+    <string name="admob_app_id">ca-app-pub-8777673532212285~9472119075</string>
 </resources>

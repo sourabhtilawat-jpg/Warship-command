@@ -294,3 +294,4 @@ body.hud-simple #h-weap{min-width:0}
 body.hud-simple #h-weap.wopen{position:fixed!important;left:50%!important;right:auto!important;top:26%!important;bottom:auto!important;transform:translateX(-58%);z-index:60;max-width:52vw}
 
 #h-skipcam{position:fixed;right:calc(var(--safe-r,0px) + 14px);bottom:calc(var(--safe-b,0px) + 90px);z-index:62;display:none;padding:7px 14px;border-radius:16px;border:1px solid rgba(255,255,255,.5);background:rgba(0,0,0,.55);color:#fff;font:700 12px system-ui,sans-serif;letter-spacing:.1em}#h-skipcam.on{display:block}
+body.adbanner #menu{padding-bottom:calc(var(--safe-b) + 64px)}
