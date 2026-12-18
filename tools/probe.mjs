@@ -1,0 +1,11 @@
+import { chromium } from 'playwright-core'; import http from 'node:http'; import fs from 'node:fs';
+const html = fs.readFileSync('/home/claude/warship-command/client/dist-party/index.html'); http.createServer((q, r) => { r.setHeader('content-type', 'text/html'); r.end(html); }).listen(3199);
+const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const ctx = await b.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 }); const p = await ctx.newPage();
+await ctx.addInitScript(() => { localStorage.setItem('wc_tut', '1'); localStorage.setItem('wc_settings', JSON.stringify({ preset: 'ultra', autoQuality: false })); });
+await p.goto('http://localhost:3199/'); await p.waitForSelector('#pg-solo', { state: 'attached', timeout: 60000 }); await p.click('#pg-solo'); await p.waitForSelector('.tabs button[data-m=register]');
+await p.click('.tabs button[data-m=register]'); await p.fill('#au-u', 'Sourabhtilawat'); await p.fill('#au-p', 'secret1'); await p.click('#au-go'); await p.waitForSelector('#dl-go'); await p.click('#dl-go');
+await p.waitForSelector('#home-play'); await p.locator('#home-play').click(); await p.waitForTimeout(1500); await p.click('#d-go'); await p.waitForFunction(() => window.__wc?.game?.ready, null, { timeout: 90000 });
+console.log(await p.evaluate(() => ({ q: window.__wc.game.preset, post: !!window.__wc.game.post, fps: window.__wc.game.fps })));
+let t0 = Date.now(); for (let i = 0; i < 3; i++) await p.screenshot({ path: `/tmp/probe_${i}.png` }); console.log('ms/frame (screenshot incl.)', (Date.now() - t0) / 3);
+await b.close(); process.exit(0);

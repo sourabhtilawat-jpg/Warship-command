@@ -62,6 +62,10 @@ export class FX {
     for (let i = 0; i < n(12 * size); i++) this.add.add(x, y, z, this.rnd(40 * size), Math.random() * 35 * size, this.rnd(40 * size), 0.4 + Math.random() * 0.4, 1.2, 0.3, [1, 0.9, 0.5, 1], [1, 0.3, 0, 0], 25, 0.2); // sparks
     if (!air && y < 6) { this.addRing(x, z, 6 * size, 40 * size, 0.9, 0xffffff); if (size >= 1.2) this.addRing(x, z, 3 * size, 70 * size, 1.5, 0xffd9a0); }
     if (size >= 1.2) for (let i = 0; i < n(18 * size); i++) this.nrm.add(x + this.rnd(4 * size), y + i * 1.6 * size, z + this.rnd(4 * size), this.rnd(3 * size), 14 + Math.random() * 14 * size, this.rnd(3 * size), 3.5 + Math.random() * 3, 4 * size, 22 * size, [0.22, 0.2, 0.18, 0.75], [0.07, 0.07, 0.07, 0], -0.6, 0.4); // rising black smoke column
+    if (size >= 1.2) { // fireball: huge slow additive blobs rolling upward, then a dark smoke dome (reads as a real blast, blooms on High/Ultra)
+      for (let i = 0; i < n(5 * size); i++) { const a = Math.random() * 6.28, r = Math.random() * 3 * size; this.add.add(x + Math.cos(a) * r, y + 1 + Math.random() * 3 * size, z + Math.sin(a) * r, this.rnd(6 * size), 6 + Math.random() * 10 * size, this.rnd(6 * size), 0.9 + Math.random() * 0.9, 10 * size, 26 * size, [1, 0.8, 0.35, 0.95], [0.85, 0.2, 0.03, 0], 0, 0.6); }
+      for (let i = 0; i < n(4 * size); i++) this.nrm.add(x + this.rnd(3 * size), y + 4 * size, z + this.rnd(3 * size), this.rnd(8 * size), 8 + Math.random() * 10 * size, this.rnd(8 * size), 4 + Math.random() * 3, 14 * size, 40 * size, [0.1, 0.09, 0.09, 0.85], [0.22, 0.22, 0.24, 0], 0, 0.35);
+    }
     this.shakeAt(x, y, z, size);
   }
   splash(x, z, size = 1) {
