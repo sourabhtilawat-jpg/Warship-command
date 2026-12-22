@@ -2,6 +2,7 @@
 // tower layout, turret groups, radars, VLS, flight decks...) so no two ships share a model.
 // To use production GLB art instead, load a GLB in buildShip() and return it with the same `parts` contract.
 import * as THREE from 'three';
+import { fadeSubmerged } from './submerge.js';
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Perf } from './perf.js';
 import { addDetail, navyOf, isNavyPaint } from './ship_detail.js';
@@ -197,6 +198,7 @@ export function buildShip(def, opts = {}) {
   }
   const ship = { root, hi, parts, def, mats: m, paint, mixer: glb ? glb.mixer : null };
   setUpgrades(ship, opts.up || {});
+  fadeSubmerged(ship.root);
   return ship;
 }
 
@@ -425,6 +427,7 @@ export function setNight(ship, k) {
   const m = ship.mats; if (!m) return; m.glass.emissiveIntensity = k * 1.6; if (m.win) m.win.emissiveIntensity = k * 1.0; m.lightR.color.setRGB(0.3 + 0.7 * k + 3 * k, 0, 0); m.lightG.color.setRGB(0, 0.3 + 0.7 * k + 3 * k, 0.3 * k); m.lightW.color.setScalar(0.3 + 0.7 * k + 3.5 * k);
 }
 /** Rotate turrets toward a world aim point. ship heading h; turret yaw relative to hull. */
+export function kickTurrets(ship) { if (ship?.parts?.turrets) for (const t of ship.parts.turrets) t.recT = performance.now(); }
 export function aimTurrets(ship, aimX, aimZ, sx, sz, hdg, dt, range = 1500) {
   const parts = ship.parts; if (!parts.turrets.length) return;
   const wd = Math.atan2(aimX - sx, -(aimZ - sz)); // world heading to aim
@@ -432,6 +435,7 @@ export function aimTurrets(ship, aimX, aimZ, sx, sz, hdg, dt, range = 1500) {
   for (const t of parts.turrets) {
     const cur = t.pivot.rotation.y, want = -rel; let diff = want - cur; diff = Math.atan2(Math.sin(diff), Math.cos(diff));
     const rate = (t.main ? 0.9 : 2.2) * dt; t.pivot.rotation.y = cur + Math.max(-rate, Math.min(rate, diff));
+    if (t.gun) { if (t.gz0 === undefined) t.gz0 = t.gun.position.z; const rc = t.recT ? Math.exp(-(performance.now() - t.recT) / 140) : 0; t.gun.position.z = t.gz0 + rc * Math.min(2.2, t.len * 0.22); } // barrel recoil, springs back in ~0.4 s
     const el = Math.max(0.02, Math.min(0.6, Math.hypot(aimX - sx, aimZ - sz) / range * 0.28)); t.bp.rotation.x = -el;
   }
 }

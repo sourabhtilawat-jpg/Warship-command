@@ -10,7 +10,7 @@ import { Threat, bearingOf, compass } from './threat.js';
 import { Callouts } from './callouts.js';
 import { Markers } from './markers.js';
 import { Crates } from './crates.js';
-import { buildShip, animateShip, setNight, aimTurrets, setUpgrades, disposeShip } from './ships.js';
+import { buildShip, animateShip, setNight, aimTurrets, kickTurrets, setUpgrades, disposeShip } from './ships.js';
 import { WEAPONS, G } from '../../shared/data.js';
 import { DEF_BY_ID } from '../../shared/ai_defs.js';
 import { effectiveStats, stepShip, newShipState, wrapAngle, shellSpeed } from '../../shared/physics.js';
@@ -174,7 +174,7 @@ export class Game {
       case 'fire': { const w = WEAPONS[ev.w]; if (!w) break; if (!me || ev.id !== me.id) this.lastFire.set(ev.id, { x: ev.x, z: ev.z, t: this.t }); const dx = Math.sin(ev.hd), dz = -Math.cos(ev.hd); const big = ev.w === 'cannon_main' ? 1.8 : ev.w === 'cannon_sec' ? 1 : 0.5;
         this.flashAt(ev.x, ev.y + 3, ev.z, big ? 900 : 260);
         if (w.kind === 'gun') fx.muzzle(ev.x, ev.y, ev.z, dx, dz, big); else if (w.kind === 'missile') { fx.missileLaunch(ev.x, ev.y + 4, ev.z, ev.hd, ev.w === 'cruise' ? 1.5 : 1); this.flashAt(ev.x, ev.y + 6, ev.z, 2600); if (me && ev.id === me.id) fx.shake = Math.max(fx.shake, 0.3); }
-        Audio.sfx(w.sfx, { x: ev.x, y: ev.y, z: ev.z }, 1); const E = this.ents.get(ev.id); if (w.monster && E && this.t - (E.roarT || -9) > 5 && dist(ev.x, ev.z) < 4500) { E.roarT = this.t; Audio.roar({ x: ev.x, y: 8, z: ev.z }, 1); fx.splash(ev.x, ev.z, 2.2); } if (E) { E.aimUntil = this.t + 3; E.aimDir = ev.hd; } if (me && ev.id === me.id) fx.shake = Math.max(fx.shake, ev.w === 'cannon_main' ? 0.5 : 0.12); break; }
+        Audio.sfx(w.sfx, { x: ev.x, y: ev.y, z: ev.z }, 1); const E = this.ents.get(ev.id); if (w.monster && E && this.t - (E.roarT || -9) > 5 && dist(ev.x, ev.z) < 4500) { E.roarT = this.t; Audio.roar({ x: ev.x, y: 8, z: ev.z }, 1); fx.splash(ev.x, ev.z, 2.2); } if (E) { E.aimUntil = this.t + 3; E.aimDir = ev.hd; } if (E?.mesh && w.kind === 'gun') kickTurrets(E.mesh); if (me && ev.id === me.id) fx.shake = Math.max(fx.shake, ev.w === 'cannon_main' ? 0.5 : 0.12); break; }
       case 'beam': { const E = this.ents.get(ev.id); this.mfx.beam(ev, E); if (E && this.t - (E.roarT || -9) > 4) { E.roarT = this.t; Audio.roar({ x: ev.x, y: 8, z: ev.z }, 1.4); } break; }
       case 'melee': { const E = this.ents.get(ev.id); if (E?.mesh?.parts?.monster) E.mesh.parts.monster.atk = { kind: 'melee', t0: this.t, dur: 1.2 }; if (E && this.t - (E.roarT || -9) > 4) { E.roarT = this.t; Audio.roar({ x: E.x ?? ev.x, y: 8, z: E.z ?? ev.z }, 1.2); }
         const mid = E?.def?.id, slam = (k, delay) => setTimeout(() => { fx.splash(ev.x, ev.z, 2.4 * k); fx.addRing(ev.x + fx.rnd(14), ev.z + fx.rnd(14), 6, 110 * k, 1.3, 0xe8f6ff); fx.shakeAt(ev.x, 2, ev.z, 2.4 * k); this.flashAt(ev.x, 8, ev.z, 1100 * k); Audio.sfx('expl', { x: ev.x, y: 3, z: ev.z }, 2 * k, dist(ev.x, ev.z)); }, delay);

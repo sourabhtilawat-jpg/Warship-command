@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { Models } from './models.js';
 import { Perf } from './perf.js';
 import { Marine } from './marine.js';
+import { SUB_UNI } from './submerge.js';
 import { ISLANDS, REGIONS, WORLD, waveParams, localWeather, nightFactor, tideLevel, WAYPOINTS } from '../../shared/world.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -132,6 +133,8 @@ export class World {
         }`,
     });
     this.ocean = new THREE.Mesh(geo, this.oceanMat); this.ocean.frustumCulled = false; this.ocean.renderOrder = 1; this.scene.add(this.ocean);
+    // deep-water floor: what you see through the translucent sea from above (instead of the pale sky/fog behind it); follows the camera
+    this.deep = new THREE.Mesh(new THREE.PlaneGeometry(40000, 40000).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: SUB_UNI.uSubCol.value, fog: false })); this.deep.position.y = -46; this.deep.frustumCulled = false; this.deep.renderOrder = -2; this.scene.add(this.deep);
   }
   buildLights() {
     this.sun = new THREE.DirectionalLight(0xffffff, 3); this.sun.castShadow = this.q >= 2;
@@ -315,8 +318,7 @@ export class World {
   }
   buildBorder() {
     const c = document.createElement('canvas'); c.width = 4; c.height = 128; const x = c.getContext('2d'); const gr = x.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, 'rgba(255,40,40,0)'); gr.addColorStop(1, 'rgba(255,40,40,.6)'); x.fillStyle = gr; x.fillRect(0, 0, 4, 128);
-    const tex = new THREE.CanvasTexture(c); const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, depthWrite: false, fog: false });
-    const H = WORLD.half; for (const [px, pz, ry] of [[0, -H, 0], [0, H, 0], [-H, 0, Math.PI / 2], [H, 0, Math.PI / 2]]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(2 * H, 260), mat); p.position.set(px, 130, pz); p.rotation.y = ry; this.scene.add(p); }
+    const tex = new THREE.CanvasTexture(c); const H = WORLD.half; this.borders = []; for (const [px, pz, ry] of [[0, -H, 0], [0, H, 0], [-H, 0, Math.PI / 2], [H, 0, Math.PI / 2]]) { const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, depthWrite: false, fog: false, opacity: 0 }); const p = new THREE.Mesh(new THREE.PlaneGeometry(2 * H, 260), mat); this.borders.push({ mat, px, pz }); p.position.set(px, 130, pz); p.rotation.y = ry; this.scene.add(p); }
   }
   // ----------------------------------------------------------------------- weather particles
   buildRain() {
@@ -334,6 +336,8 @@ export class World {
   update(dt, t, cam, w, tod, windVec) {
     const U = this.uniforms; this.t = t; U.uTime.value = t; this.marine?.update(dt, t, cam); for (const mx of this.mixers || []) mx.update(dt);
     const lw = localWeather(w, cam.position.x, cam.position.z), night = nightFactor(tod);
+    if (this.deep) { this.deep.position.x = cam.position.x; this.deep.position.z = cam.position.z; this.deep.visible = cam.position.y > -0.5; }
+    if (this.borders) for (const B of this.borders) { const d = B.pz ? Math.abs(B.pz - cam.position.z) : Math.abs(B.px - cam.position.x); B.mat.opacity = clamp(1 - Math.abs(d) / 900, 0, 1); B.mat.visible = B.mat.opacity > 0.01; } // world-edge wall only shows when you are near it
     const sunA = (tod - 0.25) * Math.PI * 2; this.sunDir.set(Math.cos(sunA) * 0.85, Math.sin(sunA), -0.4).normalize(); const sy = this.sunDir.y;
     // colour grading by sun height
     const day = smooth(0.12, 0.4, sy), gold = smooth(-0.12, 0.05, sy) * (1 - smooth(0.12, 0.35, sy));
