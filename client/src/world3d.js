@@ -57,7 +57,7 @@ export class World {
         vec3 d = normalize(vD);
         vec3 c = skyCol(d, uTop, uHor, uSunDir, uSunCol, uNight);
         // stars + moon
-        if (uNight > 0.05 && d.y > 0.) { vec2 sp = d.xz / (d.y + 0.3) * 60.; float s = step(0.985, h21(floor(sp))) * smoothstep(0.,0.3,d.y); c += vec3(s) * uNight * (0.5 + 0.5 * h21(floor(sp) + 3.));
+        if (uNight > 0.05 && d.y > 0.) { vec2 sp = d.xz / (d.y + 0.3) * 60.; vec2 si = floor(sp), sf = fract(sp) - 0.5; float sb = h21(si + 3.); vec2 so = (vec2(h21(si + 7.), h21(si + 11.)) - 0.5) * 0.7; float s = step(0.9, h21(si)) * smoothstep(0.05 + 0.07 * sb * sb, 0.0, length(sf - so)) * smoothstep(0., 0.3, d.y); c += mix(vec3(1., 0.86, 0.7), vec3(0.75, 0.87, 1.), h21(si + 5.)) * s * uNight * (0.35 + 1.5 * sb * sb);
           vec3 md = -uSunDir; float m = smoothstep(0.9988, 0.9993, dot(d, md)); c += vec3(0.85,0.9,1.0) * m * uNight; c += vec3(0.2,0.25,0.4) * pow(max(dot(d, md),0.), 60.) * uNight * 0.4; }
         // clouds
         if (d.y > 0.0) {

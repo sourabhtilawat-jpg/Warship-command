@@ -8,7 +8,7 @@ import { Perf } from './perf.js';
 import { addDetail, navyOf, isNavyPaint } from './ship_detail.js';
 import { slotLoadout } from '../../shared/data.js';
 import { strikePose, monsterColor } from './monsterfx.js';
-import { buildGlbBody, glbKind, mountWeapons, addCrew } from './ship_glb.js';
+import { buildGlbBody, buildPbrBody, pbrKind, glbKind, mountWeapons, addCrew } from './ship_glb.js';
 import { Models } from './models.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -179,7 +179,7 @@ export function buildShip(def, opts = {}) {
   const hi = new THREE.Group(); hi.name = 'hi';
   const parts = { yard: !!opts.yard, turrets: [], rotors: [], windows: m.glass, flag: null, propellers: [], lights: [m.lightR, m.lightG, m.lightW], upg: new THREE.Group(), muzzles: [], sub: !!d.sub, L, B, hU };
   hi.add(parts.upg);
-  parts.paint = paint; const glb = (glbKind(def) && !globalThis.__noGlb) ? buildGlbBody(def, opts, hi, m, parts) : false;
+  parts.paint = paint; const glb = (pbrKind(def) && !globalThis.__noGlb) ? buildPbrBody(def, opts, hi, m, parts) : (glbKind(def) && !globalThis.__noGlb) ? buildGlbBody(def, opts, hi, m, parts) : false;
   if (glb) { /* GLB art */ } else if (d.sub) buildSub(def, hi, m, parts); else buildSurface({ ...def, loadout: slotLoadout(def, opts.up), _opts: opts }, hi, m, parts, paint, hU, cu);
   // flag at stern
   const fg = new THREE.PlaneGeometry(L * 0.03 + 1.1, (L * 0.03 + 1.1) * 0.66, 6, 3);
@@ -399,14 +399,14 @@ export function setUpgrades(ship, up = {}) {
   if (def.design.sub) { if ((up.engine || 0) >= 2) { const f = mesh(new THREE.CylinderGeometry(def.beam * 0.12, def.beam * 0.16, def.len * 0.05, 10).rotateX(Math.PI / 2), m.gold, 0, 0, def.len * 0.52, false); g.add(f); } return; }
   const L = def.len, B = def.beam, dk = parts.dk, hU = parts.hU, cu = Math.pow(L / 100, 0.5);
   const maxTier = Math.max(0, ...Object.values(up).filter((v) => typeof v === 'number'));
-  if ((up.armor || 0) >= 1) for (const s of [-1, 1]) g.add(mesh(new THREE.BoxGeometry(0.4 + up.armor * 0.15, def.height * (0.06 + up.armor * 0.02), L * (0.4 + up.armor * 0.1)), m.dark, s * B * 0.51, def.height * 0.03, 0, false));
-  if ((up.radar || 0) >= 1) { const x = 0, y = dk + hU * (parts.hU ? 2.6 + up.radar * 0.5 : 3); const r = hU * 0.12 * (1 + up.radar * 0.3); for (let i = 0; i < up.radar; i++) g.add(mesh(new THREE.SphereGeometry(r, 8, 6), m.radome, (i - (up.radar - 1) / 2) * r * 2.4, y, -L * 0.1, false)); }
+  if ((up.armor || 0) >= 1 && !parts.pbr) for (const s of [-1, 1]) g.add(mesh(new THREE.BoxGeometry(0.4 + up.armor * 0.15, def.height * (0.06 + up.armor * 0.02), L * (0.4 + up.armor * 0.1)), m.dark, s * B * 0.51, def.height * 0.03, 0, false));
+  if ((up.radar || 0) >= 1) { const x = 0, y = parts.pbr ? parts.pbr.mast[0] * parts.pbr.sy : dk + hU * (parts.hU ? 2.6 + up.radar * 0.5 : 3), rz = parts.pbr ? parts.pbr.mast[1] * parts.pbr.sz : -L * 0.1; const r = hU * 0.12 * (1 + up.radar * 0.3); for (let i = 0; i < up.radar; i++) g.add(mesh(new THREE.SphereGeometry(r, 8, 6), m.radome, (i - (up.radar - 1) / 2) * r * 2.4, y, rz, false)); }
   if ((up.engine || 0) >= 1) for (const s of (L > 120 ? [-1, 1] : [0])) { const ex = mesh(new THREE.CylinderGeometry(0.25 * cu * (1 + up.engine * 0.3), 0.3 * cu * (1 + up.engine * 0.3), 0.8 * cu, 8), m.gold, s * B * 0.25, dk * 0.6, L / 2 + 0.3, false); ex.rotation.x = Math.PI / 2; g.add(ex); }
-  if ((up.guns || 0) >= 1) for (const t of parts.turrets) { const ring = mesh(new THREE.TorusGeometry(0.2 * cu * (1 + up.guns * 0.2), 0.06 * cu, 4, 10), m.gold, 0, 0, -t.len, false); t.bp.add(ring.clone()); }
-  if ((up.missiles || 0) >= 1) g.add(mesh(new THREE.BoxGeometry(B * 0.34, 0.5 * cu, B * 0.34 * (1 + up.missiles * 0.4)), [m.dark, m.dark, new THREE.MeshStandardMaterial({ map: vlsTex(8 * up.missiles), roughness: 0.6 }), m.dark, m.dark, m.dark], B * 0.2, dk + 0.25, L * 0.24, false));
+  if ((up.guns || 0) >= 1 && !parts.pbr) for (const t of parts.turrets) { const ring = mesh(new THREE.TorusGeometry(0.2 * cu * (1 + up.guns * 0.2), 0.06 * cu, 4, 10), m.gold, 0, 0, -t.len, false); t.bp.add(ring.clone()); }
+  if ((up.missiles || 0) >= 1 && !parts.pbr) g.add(mesh(new THREE.BoxGeometry(B * 0.34, 0.5 * cu, B * 0.34 * (1 + up.missiles * 0.4)), [m.dark, m.dark, new THREE.MeshStandardMaterial({ map: vlsTex(8 * up.missiles), roughness: 0.6 }), m.dark, m.dark, m.dark], B * 0.2, dk + 0.25, L * 0.24, false));
   if ((up.defense || 0) >= 1) for (let i = 0; i < up.defense * 2; i++) { const s = i % 2 ? 1 : -1; const c = new THREE.Group(); c.add(mesh(new THREE.CylinderGeometry(0.55 * cu, 0.7 * cu, 0.9 * cu, 8), m.radome, 0, 0.45 * cu, 0)); c.add(mesh(new THREE.CylinderGeometry(0.1 * cu, 0.1 * cu, 1.3 * cu, 5).rotateX(Math.PI / 2), m.dark, 0, 0.9 * cu, -0.8 * cu, false)); c.position.set(s * B * 0.3, dk, -L * (0.08 + 0.1 * Math.floor(i / 2) - 0.25)); g.add(c); }
-  if (maxTier >= 4) for (const s of [-1, 1]) g.add(mesh(new THREE.BoxGeometry(0.3, 0.5 * cu, L * 0.78), m.gold, s * B * 0.5, dk - 0.2, 0, false));
-  if (maxTier >= 3) g.add(mesh(new THREE.BoxGeometry(B * 0.12, hU * 0.12, B * 0.12), m.gold, 0, dk + hU * 4.2, -L * 0.04, false));
+  if (maxTier >= 4 && !parts.pbr) for (const s of [-1, 1]) g.add(mesh(new THREE.BoxGeometry(0.3, 0.5 * cu, L * 0.78), m.gold, s * B * 0.5, dk - 0.2, 0, false));
+  if (maxTier >= 3 && !parts.pbr) g.add(mesh(new THREE.BoxGeometry(B * 0.12, hU * 0.12, B * 0.12), m.gold, 0, dk + hU * 4.2, -L * 0.04, false));
 }
 
 // ---------------------------------------------------------------- per-frame helpers

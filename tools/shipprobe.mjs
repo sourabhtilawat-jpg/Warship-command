@@ -1,0 +1,31 @@
+// Ship look-dev: same ship/camera/weather, old procedural hull vs Blender hull.  node tools/shipprobe.mjs <outDir> <shipId>
+
+import { chromium } from 'playwright-core'; import http from 'node:http'; import fs from 'node:fs';
+const OUT = process.argv[2] || "/tmp/sp", ID = process.argv[3] || "aegis", V = false;
+const W = 1280, H = 720; fs.mkdirSync(OUT, { recursive: true });
+const port = 3390, html = fs.readFileSync('client/dist-party/index.html'); http.createServer((q, r) => { r.setHeader('content-type', 'text/html'); r.end(html); }).listen(port);
+const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const ctx = await b.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1 }); const p = await ctx.newPage(); p.on('pageerror', (e) => console.log('pageerror', String(e).slice(0, 200)));
+await ctx.addInitScript((NW) => { window.__NW = NW;
+  localStorage.setItem('wc_tut', '1'); localStorage.setItem('wc_settings', JSON.stringify({ preset: 'ultra', autoQuality: false }));
+  let vt = 1000; const q = []; performance.now = () => vt; window.requestAnimationFrame = (f) => { q.push(f); return q.length; };
+  window.__step = (ms) => { vt += ms; const cur = q.splice(0); for (const f of cur) f(vt); }; window.__auto = true; setInterval(() => { if (window.__auto) window.__step(16.7); }, 16);
+}, !!process.env.NOWAKE);
+await p.goto(`http://localhost:${port}/`); await p.waitForSelector('#pg-solo', { state: 'attached', timeout: 60000 }); await p.click('#pg-solo'); await p.waitForSelector('.tabs button[data-m=register]', { timeout: 30000 });
+await p.click('.tabs button[data-m=register]'); await p.fill('#au-u', 'Sourabhtilawat'); await p.fill('#au-p', 'secret1'); await p.click('#au-go'); await p.waitForSelector('#dl-go', { timeout: 30000 }); await p.click('#dl-go');
+await p.waitForSelector('#home-play'); await p.locator('#home-play').click(); await p.waitForTimeout(1500); await p.click('#d-go'); await p.waitForFunction(() => window.__wc?.game?.ready, null, { timeout: 90000 }); await p.waitForTimeout(2500);
+const info = await p.evaluate((ID) => { window.__auto = false; const G = window.__wc.game, D = window.__wcDbg; G.degrade = () => {}; G.adapt = () => {}; G.weatherLock = true; Object.assign(G.weather, { storm: 0.2, rain: 0, fog: 0.03, windSpeed: 10, tod: 0.36, bliz: 0 });
+  const c = document.querySelector('canvas'), keep = new Set(); for (let e = c; e; e = e.parentElement) keep.add(e); document.querySelectorAll('body *').forEach((e) => { if (!keep.has(e) && !c.contains(e)) e.style.setProperty('display', 'none', 'important'); });
+  const def = G.defOf(ID); window.__ships = {}; for (const k of ['old', 'new']) { globalThis.__noGlb = k === 'old'; const m = D.buildShip(def); G.scene.add(m.root); m.root.visible = false; window.__ships[k] = m; }
+  globalThis.__noGlb = false; window.__use = (k) => { for (const n of ['old', 'new']) window.__ships[n].root.visible = n === k; const m = window.__ships[k]; G.poseShip(m, def, -1000, 3100, 0, 0, 0.016, 0, false, 1); m.root.visible = true; };
+  window.__sh = (k, x, y, z, lx, ly, lz) => { window.__camDebug = { x: -1000 + x, y, z: 3100 + z, lx: -1000 + lx, ly, lz: 3100 + lz }; for (let i = 0; i < 3; i++) { window.__use(k); window.__step(16); } };
+  const n = window.__ships.new; return { glb: !!n.parts.pbr, turrets: n.parts.turrets.length, q: G.preset.q }; }, ID);
+console.log(JSON.stringify(info)); const S = [['a', 62, 16, -78, 0, 8, -6], ['b', 34, 19, -36, 0, 11, -8], ['c', -46, 24, 78, 0, 8, 18], ['d', 44, 9, -92, 0, 7, -34], ['e', 95, 30, 60, 0, 6, 0]];
+for (const [n, ...a] of S) for (const k of ['old', 'new']) { await p.evaluate(([k, a]) => window.__sh(k, ...a), [k, a]); await p.screenshot({ path: `${OUT}/${n}_${k}.jpg`, type: 'jpeg', quality: 92, timeout: 150000 }); }
+await p.evaluate(() => { window.__wc.game.weather.tod = 0.93; }); for (let i = 0; i < 6; i++) await p.evaluate(() => window.__sh('new', 62, 16, -78, 0, 8, -6)); await p.screenshot({ path: `${OUT}/n_new.jpg`, type: 'jpeg', quality: 92, timeout: 150000 });
+if (process.argv[4] === 'full') { const r = await p.evaluate(() => { const G = window.__wc.game, D = window.__wcDbg, out = {}; const def = G.defOf('aegis'); G.world.envT = 0; window.__sh('new', 62, 16, -78, 0, 8, -6); G.world.envT = 0; window.__sh('new', 62, 16, -78, 0, 8, -6);
+  for (const id of ['aegis', 'sentry', 'titan', 'valkyrie']) { const m = D.buildShip(G.defOf(id), { paint: '#8a1c1c', up: { radar: 3, guns: 3, armor: 3, defense: 3, engine: 3, missiles: 3 } }); let tris = 0, calls = 0; m.hi.traverse((o) => { if (o.isMesh) { calls++; tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; } }); out[id] = [!!m.parts.pbr, m.parts.turrets.length, calls, Math.round(tris)]; if (id === 'titan') { G.scene.add(m.root); window.__up = m; } } return out; });
+  console.log(JSON.stringify(r)); await p.screenshot({ path: `${OUT}/x_night.jpg`, type: 'jpeg', quality: 92, timeout: 150000 });
+  await p.evaluate(() => { const G = window.__wc.game; G.weather.tod = 0.36; G.world.envT = 0; for (const k of ['old', 'new']) window.__ships[k].root.position.y = -900; const d = G.defOf('titan'); window.__use = () => { window.__ships.new.root.visible = false; G.poseShip(window.__up, d, -1000, 3100, 0, 0, 0.016, 0, false, 1); }; window.__sh('new', 80, 34, -70, 0, 8, -6); G.world.envT = 0; window.__sh('new', 80, 34, -70, 0, 8, -6); }); await p.screenshot({ path: `${OUT}/x_upg.jpg`, type: 'jpeg', quality: 92, timeout: 150000 });
+  await p.evaluate(() => { const G = window.__wc.game, D = window.__wcDbg, d = G.defOf('titan'), E = { def: d, mesh: window.__up }; let t = 0; for (let i = 0; i < 4; i++) D.addHitMark(window.__up, d, -1000 + 8, 5 + i, 3100 - 20 + i * 14, 180); window.__use = () => { t += 0.12; G.poseShip(window.__up, d, -1000, 3100, 0, 0, 0.12, t, false, 0); G.sinkFx(E, window.__up, d, t, 0.12); }; for (let i = 0; i < 12; i++) window.__sh('new', 110, 30, -60, 0, 6, 0); }); await p.screenshot({ path: `${OUT}/x_sink.jpg`, type: 'jpeg', quality: 92, timeout: 150000 }); }
+await b.close(); process.exit(0);

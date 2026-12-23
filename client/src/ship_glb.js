@@ -120,3 +120,37 @@ export function buildGlbBody(def, opts, hi, m, parts) {
   if (kind !== 'sub') { mountWeapons(def, opts, hi, parts, L, B, s, deckY); if (opts.crew !== false && !Perf.on) addCrew(def, hi, parts, L, B, s, deckY); }
   return { mixer };
 }
+
+// ---------------------------------------------------------------- Blender ships: detailed, texture-baked hulls (tools/blender/*.py)
+// Authored in metres in the game's own frame (bow -z, waterline y = 0), so they only need scaling to the class' length and beam.
+// Skipped in performance mode, where the light procedural hull is used instead.
+const PBR = { aegis: 'pbr_destroyer', sentry: 'pbr_destroyer', titan: 'pbr_destroyer', valkyrie: 'pbr_destroyer' };
+const PBR_REF = { pbr_destroyer: { L: 120, B: 14.5, deck: 6, stacks: [[0, 16.6, 9.1], [0, 15.8, 23.1]], mast: [23.9, -8.7], num: [6.4, 3.4, -38] } };
+export const pbrKind = (def) => { const k = PBR[def.id]; return k && !Perf.on && !def.design?.sub && Models.has(k) ? k : null; };
+export function buildPbrBody(def, opts, hi, m, parts) {
+  const kind = pbrKind(def), made = kind && Models.make(kind); if (!made) return false;
+  const ref = PBR_REF[kind], sx = def.beam / ref.B, sz = def.len / ref.L, sy = Math.sqrt(sx * sz), wrap = new THREE.Group(); wrap.scale.set(sx, sy, sz); wrap.add(made.scene); hi.add(wrap);
+  const uniq = new Map(); // make() clones materials per mesh: share one per name so a ship is a handful of programs/uniform sets
+  made.scene.traverse((o) => { if (!o.isMesh) return; const nm = o.material.name.replace(/\.\d+$/, ''); let mt = uniq.get(nm); if (!mt) { mt = o.material; uniq.set(nm, mt);
+      if (nm === 'Paint') mt.color.set(parts.paint || '#7d8790').multiplyScalar(0.58); // navy greys are matt and darker than the flat-shaded hulls' swatch
+      if (mt.roughnessMap) { mt.aoMap = mt.roughnessMap; mt.aoMapIntensity = 0.8; for (const t of [mt.map, mt.roughnessMap, mt.normalMap]) if (t) t.anisotropy = 8; }
+      if (nm === 'Glass') { mt.emissive = new THREE.Color(0xffd9a0); mt.emissiveIntensity = 0; m.glass = mt; parts.windows = mt; } }
+    o.material = mt; o.castShadow = nm !== 'Rail'; o.receiveShadow = true; });
+  const node = (n) => made.scene.getObjectByName(n);
+  parts.turrets = []; for (const [n, len, main] of [['main', 7.6, true], ['ciws1', 2.2, false], ['ciws2', 2.2, false]]) {
+    const T = node('Turret_' + n), G = node('Barrel_' + n); if (!T || !G) continue; const pivot = new THREE.Group(); pivot.position.copy(T.position); T.parent.add(pivot); G.position.sub(T.position); T.position.set(0, 0, 0); pivot.add(T, G); // yaw pivot > housing + elevating barrel
+    parts.turrets.push({ pivot, gun: G, bp: G, len, base: new THREE.Vector3(pivot.position.x * sx, (pivot.position.y + 1.4) * sy, pivot.position.z * sz), main, n: 1, detail: true });
+  }
+  const rad = node('Radar_spin'); if (rad) parts.rotors.push({ o: rad, s: 1.6 });
+  parts.propellers = ['Prop_L', 'Prop_R'].map(node).filter(Boolean);
+  parts.stacks = ref.stacks.map(([x, y, z]) => [x * sx, y * sy, z * sz]); parts.dk = ref.deck * sy; parts.pbr = { kind, sx, sy, sz, mast: ref.mast };
+  { // painted pennant number with a drop shadow, both bows
+    let h = 7; for (const ch of def.id) h = (h * 131 + ch.charCodeAt(0)) >>> 0; const c = document.createElement('canvas'); c.width = 256; c.height = 128; const g = c.getContext('2d'); g.font = 'bold 112px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; const t = String(10 + (h % 90)); g.fillStyle = '#15181b'; g.fillText(t, 133, 70); g.fillStyle = '#dfe3e6'; g.fillText(t, 126, 64);
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; const mat = new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false });
+    hi.updateMatrixWorld(true); const hull = node('Hull'), ray = new THREE.Raycaster(), a = new THREE.Vector3(), inv = new THREE.Matrix4().copy(hi.matrixWorld).invert();
+    for (const sd of [-1, 1]) { const geo = new THREE.PlaneGeometry(7, 3.4, 10, 4), P = geo.attributes.position; // draped on the plating by ray casting
+      for (let i = 0; i < P.count; i++) { a.set(sd * 14 * sx, (4.4 + P.getY(i)) * sy, (-36 - sd * P.getX(i)) * sz).applyMatrix4(hi.matrixWorld); ray.set(a, new THREE.Vector3(-sd, 0, 0).transformDirection(hi.matrixWorld)); const hit = ray.intersectObject(hull, true)[0]; const q = hit ? hit.point.applyMatrix4(inv) : new THREE.Vector3(0, 0, 0); P.setXYZ(i, q.x + sd * 0.05, q.y, q.z); }
+      geo.computeVertexNormals(); hi.add(new THREE.Mesh(geo, mat)); }
+  }
+  return { mixer: null };
+}
