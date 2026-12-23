@@ -3,14 +3,12 @@
 // To use production GLB art instead, load a GLB in buildShip() and return it with the same `parts` contract.
 import * as THREE from 'three';
 import { fadeSubmerged } from './submerge.js';
-import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Perf } from './perf.js';
 import { addDetail, navyOf, isNavyPaint } from './ship_detail.js';
 import { slotLoadout } from '../../shared/data.js';
 import { strikePose, monsterColor } from './monsterfx.js';
-import { buildGlbBody, buildPbrBody, pbrKind, glbKind, mountWeapons, addCrew } from './ship_glb.js';
+import { buildPbrBody, pbrKind, mountWeapons, addCrew } from './ship_glb.js';
 import { Models } from './models.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const cache = { tex: new Map(), mat: new Map() };
@@ -172,14 +170,14 @@ const mesh = (g, m, x = 0, y = 0, z = 0, shadow = true) => { const o = new THREE
 
 // ---------------------------------------------------------------- main factory
 export function buildShip(def, opts = {}) {
-  if (def.monster && Models.has(def.monster)) return buildMonster(def);
+  if (def.monster) return buildMonster(def);
   const d = def.design, L = def.len, B = def.beam, hU = 6 * Math.pow(L / 100, 0.7), cu = Math.pow(L / 100, 0.5);
   const nv = navyOf(def); const paint = nv && isNavyPaint(opts.paint) ? nv.grey : opts.paint || (d.stripe ? '#' + d.stripe.toString(16).padStart(6, '0') : '#808080');
   const m = mats(def, paint);
   const hi = new THREE.Group(); hi.name = 'hi';
   const parts = { yard: !!opts.yard, turrets: [], rotors: [], windows: m.glass, flag: null, propellers: [], lights: [m.lightR, m.lightG, m.lightW], upg: new THREE.Group(), muzzles: [], sub: !!d.sub, L, B, hU };
   hi.add(parts.upg);
-  parts.paint = paint; const glb = (pbrKind(def) && !globalThis.__noGlb) ? buildPbrBody(def, opts, hi, m, parts) : (glbKind(def) && !globalThis.__noGlb) ? buildGlbBody(def, opts, hi, m, parts) : false;
+  parts.paint = paint; const pk = pbrKind(def), glb = (pk && Models.has(pk)) ? buildPbrBody(def, opts, hi, m, parts) : false;
   if (glb) { /* GLB art */ } else if (d.sub) buildSub(def, hi, m, parts); else buildSurface({ ...def, loadout: slotLoadout(def, opts.up), _opts: opts }, hi, m, parts, paint, hU, cu);
   // flag at stern
   const fg = new THREE.PlaneGeometry(L * 0.03 + 1.1, (L * 0.03 + 1.1) * 0.66, 6, 3);
@@ -199,80 +197,45 @@ export function buildShip(def, opts = {}) {
   const ship = { root, hi, parts, def, mats: m, paint, mixer: glb ? glb.mixer : null };
   setUpgrades(ship, opts.up || {});
   fadeSubmerged(ship.root);
+  if (pk && !Models.has(pk)) { const old = hi.children.filter((o) => o !== parts.upg && o !== fl && o !== pole); // stand-in hull now, detailed one swapped in as soon as it is decoded
+    ship.swap = Models.lazy(pk).then((ok) => { if (!ok || hi.userData.split) return; for (const o of old) hi.remove(o); if (hi.userData.dmg) hi.userData.dmg.visible = true; ship.mixer = null; Object.assign(parts, { turrets: [], rotors: [], propellers: [], mixers: null, crew: null, stacks: [], glb: null });
+      const near = hi.position.clone(), q = hi.quaternion.clone(); if (!buildPbrBody(def, opts, hi, m, parts)) return; hi.position.copy(near); hi.quaternion.copy(q); setUpgrades(ship, ship.up || {}); fadeSubmerged(hi); }); }
   return ship;
 }
 
 // Sea monsters: the supplied GLB (Z-up, nose along +X) scaled to the def length. No hull, no turrets; animated procedurally in animateShip.
 let _skinN = 0;
+// Sculpted in Blender (tools/blender/monsters.py), bow -z, metres. The _limb attribute (t along limb, phase, strength; <0 = wing) drives the wriggle,
+// the ORM map's blue channel is a glow mask that lights up when the beast attacks.
+const BEAST = { monster_kraken: { k: 'kraken', len: 95, a: 9, y: -2.2 }, monster_serpent: { k: 'serpent', len: 140, a: 17, y: -1.5 }, monster_angler: { k: 'angler', len: 48, a: 3.5, y: 3 }, monster_crab: { k: 'crab', len: 70, a: 3.6, y: -4.5 }, monster_manta: { k: 'manta', len: 110, a: 9 } };
+const LIMB_GLSL = `{ float lt = clamp(_limb.x, 0.0, 1.0), lw = abs(_limb.z), lp = _limb.y;
+  if (_limb.z < -0.02) transformed.y += sin(uT * 1.5 - lt * 1.9) * lt * lt * lw * uA * 1.5;
+  else { float la = pow(lt, 1.6) * lw * uA; transformed.x += sin(uT * 1.25 + lp - lt * 4.0) * la; transformed.y += sin(uT * 1.05 + lp * 1.7 - lt * 3.5) * la * 0.75 + uG * la * 1.3; transformed.z += cos(uT * 0.9 + lp * 0.6 - lt * 4.0) * la * 0.7 - uG * la * 0.5; } }`;
 function buildMonster(def) {
-  const made = Models.make(def.monster); const wrap = new THREE.Group(), tilt = new THREE.Group(); tilt.rotation.x = -Math.PI / 2; tilt.add(made.scene); wrap.rotation.y = Math.PI / 2; wrap.add(tilt);
-  const bb = new THREE.Box3().setFromObject(tilt); const ext = bb.max.x - bb.min.x || 1, s = def.len / ext; tilt.scale.setScalar(s); tilt.position.y = -bb.min.y * 0 + def.height * 0.12;
-  // living-skin look: wet clear-coat sheen, 3D mottling, belly-light countershading and a travelling sway through tentacles / body / wings (vertex shader)
-  const ext3 = new THREE.Box3().setFromObject(made.scene), sz = ext3.getSize(new THREE.Vector3()), ctr = ext3.getCenter(new THREE.Vector3()), big = Math.max(sz.x, sz.y, sz.z) || 1;
-  const SW = { monster_kraken: [0.055, 0.03], monster_serpent: [0.07, 0.035], monster_manta: [0.015, 0.11], monster_crab: [0.012, 0.012], monster_angler: [0.035, 0.02] }[def.monster] || [0.04, 0.02];
-  const uni = { uG: { value: 0 }, uGC: { value: new THREE.Color(monsterColor(def.id)) }, uT: { value: 0 }, uA: { value: big * SW[0] }, uZ: { value: big * SW[1] }, uF: { value: 6.283 / big * 1.6 }, uC: { value: ctr }, uR: { value: Math.max(sz.x, sz.y) * 0.5 || 1 }, uB: { value: ext3.min.z }, uH: { value: sz.z || 1 } };
-  // creature palette: back colour, belly colour, accent glow, skin pattern
-  const PAL = { monster_serpent: { a: 0x137a68, b: 0xe6f0c4, c: 0x5af0ff, m: 0 }, monster_kraken: { a: 0x8a34c0, b: 0xf0b8e4, c: 0xff4fe0, m: 1 }, monster_angler: { a: 0x2c62b0, b: 0xa9c4ee, c: 0xffd24a, m: 2 }, monster_crab: { a: 0xe0561e, b: 0xffc690, c: 0xffa63a, m: 3 }, monster_manta: { a: 0x6cc4d4, b: 0xf2ffff, c: 0xa8fff0, m: 4 } }[def.monster] || { a: 0x2a6a7a, b: 0xcfe0e0, c: 0x6af0ff, m: 0 };
-  const PLAIN = /fang|tooth|pincer|bone|spike|talon|beak/i, SOFT = /sucker|palm_pad|pad/i, matMap = new Map(), skin = (mt, nm) => {
-    const key = mt.uuid + '|' + (nm || ''); if (matMap.has(key)) return matMap.get(key); const eyeLike = /eye(?!_?stalk)|glow|lure|light/i.test(nm || ''), plain = PLAIN.test(nm || ''), soft = SOFT.test(nm || ''); let out = mt;
-    if (!eyeLike && mt.isMeshStandardMaterial) { out = new THREE.MeshPhysicalMaterial({ color: mt.color, map: mt.map, emissive: mt.emissive, emissiveIntensity: mt.emissiveIntensity, flatShading: false, side: mt.side, transparent: mt.transparent, opacity: mt.opacity, name: mt.name });
-      if (plain) out.color.setHex(0xf0e6cc); else if (soft) out.color.setHex(0xf0b0b8); else out.color.setHex(0xffffff);
-      out.roughness = plain ? 0.35 : 0.42; out.metalness = 0.03; out.clearcoat = plain ? 0.9 : 0.85; out.clearcoatRoughness = 0.14; out.sheen = 0.5; out.sheenColor = new THREE.Color(PAL.b); out.sheenRoughness = 0.4;
-      if (def.monster === 'monster_manta') { out.transparent = true; out.opacity = 0.82; out.transmission = 0; } }
-    out.envMapIntensity = 1.7;
-    if (eyeLike && out.emissive) { out.emissive.setHex(PAL.c); out.emissiveIntensity = 3.4; if (out.color) out.color.setHex(PAL.c); }
-    const pmode = plain || soft ? -1 : PAL.m;
-    out.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, uni); sh.uniforms.uMode = { value: pmode }; sh.uniforms.uCa = { value: new THREE.Color(PAL.a) }; sh.uniforms.uCb = { value: new THREE.Color(PAL.b) };
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT,uA,uZ,uF,uR,uB,uH; uniform vec3 uC; varying float vH; varying vec3 vP;')
-        .replace('#include <begin_vertex>', `#include <begin_vertex>
-          vP = position; vH = clamp((position.z - uB) / uH, 0.0, 1.0);
-          float rr = clamp(length(position.xy - uC.xy) / uR, 0.0, 1.0), wv = rr * rr * (0.35 + 0.65 * vH);
-          float ph = uT * 1.6 + dot(position, vec3(1.0, 0.7, 1.3)) * uF;
-          transformed.x += sin(ph) * uA * wv; transformed.y += cos(ph * 0.83 + 1.7) * uA * wv; transformed.z += sin(ph * 1.1 + 0.6) * uZ * wv;`);
-      if (!eyeLike) sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vH; varying vec3 vP; uniform float uF, uG, uT, uMode; uniform vec3 uGC, uCa, uCb;')
-        .replace('#include <color_fragment>', `#include <color_fragment>
-          float mot = sin(vP.x * uF * 2.3) * sin(vP.y * uF * 2.1 + 1.0) * sin(vP.z * uF * 2.7 + 2.0);
-          if (uMode > -0.5) {
-            float bel = smoothstep(0.1, 0.6, vH); vec3 base = mix(uCb, uCa, bel);
-            if (uMode < 0.5) { float band = smoothstep(0.3, 0.7, sin(vP.x * uF * 3.0 + sin(vP.z * uF * 4.0) * 1.6) * 0.5 + 0.5); base = mix(base, base * 0.4, band * bel * 0.85); }
-            else if (uMode < 1.5) { float vn2 = smoothstep(0.07, 0.0, abs(sin(vP.x * uF * 5.0 + sin(vP.y * uF * 7.0 + vP.z * uF * 3.0) * 1.5))); base = mix(base, uGC * 0.9, vn2 * 0.55 * bel); }
-            else if (uMode < 2.5) { float sp = smoothstep(0.55, 0.85, mot); base = mix(base, uGC, sp * 0.55 * bel); base *= 0.8 + 0.4 * smoothstep(0.2, 0.9, vH); }
-            else if (uMode < 3.5) { vec2 hc = vec2(vP.x + vP.y * 0.5, vP.y * 0.87) * uF * 6.0; vec2 hf = fract(hc) - 0.5; float sc = length(hf); base = mix(base * 0.78, base * 1.15, smoothstep(0.55, 0.15, sc)); base = mix(base, uCb, smoothstep(0.45, 0.5, sc) * 0.25 * (1.0 - bel)); base = mix(base, vec3(0.45, 0.1, 0.04), smoothstep(0.5, 0.0, vH) * 0.35); }
-            else { base = mix(base, uGC, 0.2 + 0.25 * sin(vP.x * uF * 3.0 + uT * 1.2)); }
-            diffuseColor.rgb = base * (1.0 + 0.45 * mot);
-          }`)
-        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-          if (uMode > -0.5) { // procedural scale / pore relief so the skin catches the light
-            vec3 q = vP * uF * 9.0; float hh = pow(abs(sin(q.x) * sin(q.y * 1.15 + q.z * 0.6)) + abs(sin(q.z * 1.1) * sin(q.x * 0.7)) * 0.5, 0.7);
-            vec3 dpx = dFdx(-vViewPosition), dpy = dFdy(-vViewPosition); float hx = dFdx(hh), hy = dFdy(hh); vec3 r1 = cross(dpy, normal), r2 = cross(normal, dpx); float det = dot(dpx, r1);
-            vec3 grad = sign(det) * (hx * r1 + hy * r2); normal = normalize(abs(det) * normal - grad * 0.0022 / max(0.0005, length(dpx))); }`)
-        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-          { float mt2 = mot; float spot = smoothstep(0.62, 0.88, mt2) * (0.55 + 0.45 * sin(uT * 2.0 + vP.x * uF * 3.0)); float ridge = smoothstep(0.45, 1.0, vH); float fr = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 3.0);
-            totalEmissiveRadiance += diffuseColor.rgb * 0.30 + uGC * (spot * (0.16 + 1.3 * uG) + ridge * uG * 0.22) + uCb * fr * 0.28 + uGC * fr * (0.12 + 0.5 * uG); }`);
-    };
-    const ck = 'monsterskin2' + (eyeLike ? 'E' : '') + (++_skinN); out.customProgramCacheKey = () => ck; matMap.set(key, out); return out;   // unique cache key per material: shared keys would skip onBeforeCompile and lose the per-monster uniforms
+  const spec = BEAST[def.monster] || BEAST.monster_kraken, key = 'pbr_' + spec.k, s = def.len / spec.len, wrap = new THREE.Group(), tilt = new THREE.Group(); wrap.add(tilt);
+  const uni = { uG: { value: 0 }, uGC: { value: new THREE.Color(monsterColor(def.id)) }, uT: { value: 0 }, uA: { value: spec.a } };
+  const inject = (sh) => { Object.assign(sh.uniforms, uni); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 _limb; uniform float uT, uA, uG;').replace('#include <begin_vertex>', '#include <begin_vertex>\n' + LIMB_GLSL); };
+  const fill = () => {
+    const made = Models.make(key); if (!made) return; const mm = new Map(), dep = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); dep.onBeforeCompile = inject;
+    made.scene.traverse((o) => { if (!o.isMesh) return; const nm = o.material.name.replace(/[._]\d+$/, ''); let mt = mm.get(nm);
+      if (!mt) { mt = new THREE.MeshPhysicalMaterial(); THREE.MeshStandardMaterial.prototype.copy.call(mt, o.material); mt.metalnessMap = null; mt.metalness = 0; mt.envMapIntensity = 1.1;
+        if (nm === 'Eye') { mt.emissiveMap = mt.map; mt.emissive = new THREE.Color(0xffffff); mt.emissiveIntensity = 1.1; mt.roughness = 0.05; mt.onBeforeCompile = (sh) => { inject(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uG;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance *= 1.0 + 3.0 * uG;'); }; }
+        else { mt.aoMap = mt.roughnessMap; mt.aoMapIntensity = 0.9; mt.clearcoat = 0.45; mt.clearcoatRoughness = 0.28;
+          mt.onBeforeCompile = (sh) => { inject(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uG, uT; uniform vec3 uGC;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n { float gm = texture2D(roughnessMap, vRoughnessMapUv).b; totalEmissiveRadiance += uGC * gm * (0.3 + 0.2 * sin(uT * 1.7 + vRoughnessMapUv.x * 9.0) + 2.6 * uG); }'); }; }
+        const ck = 'beast' + nm + (++_skinN); mt.customProgramCacheKey = () => ck; mm.set(nm, mt); }
+      o.material = mt; o.customDepthMaterial = dep; o.castShadow = o.receiveShadow = true; o.frustumCulled = false; });
+    made.scene.scale.setScalar(s); made.scene.position.y = (spec.y || 0) * s; tilt.add(made.scene);
   };
-  // dorsal spikes: sampled from the upward-facing surface and merged INTO the body geometry so they share its sway shader
-  const SPIKES = { monster_serpent: [/^Serpent_body_\d+$/, 14, 0.035], monster_kraken: [/mantle|head/i, 36, 0.03], monster_angler: [/Angler_body/, 26, 0.04], monster_crab: [/Crab_shell/, 40, 0.045], monster_manta: [/Phantom_core/, 14, 0.04] }[def.monster];
-  if (SPIKES) made.scene.traverse((o) => { if (!o.isMesh || !SPIKES[0].test(o.name || '') || !o.geometry) return;
-    const g0 = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()), P = g0.attributes.position, N = g0.attributes.normal; if (!N) return; const sc = Math.max(0.0001, o.matrixWorld.getMaxScaleOnAxis() || 1), H = big * SPIKES[2] / sc, parts = [], seen = new Set(); let n = 0;
-    for (let i = 0; i < P.count && n < SPIKES[1]; i += 3) { if (N.getZ(i) < 0.55) continue; const k = Math.round(P.getX(i) / (H * 3)) + ',' + Math.round(P.getY(i) / (H * 3)) + ',' + Math.round(P.getZ(i) / (H * 3)); if (seen.has(k)) continue; seen.add(k);
-      const h = H * (0.7 + 0.6 * ((i * 7919) % 100) / 100), cone = new THREE.ConeGeometry(h * 0.28, h, 6, 1).translate(0, h * 0.5, 0), nrm = new THREE.Vector3(N.getX(i), N.getY(i), N.getZ(i)).normalize(), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), nrm);
-      cone.applyQuaternion(q); cone.translate(P.getX(i), P.getY(i), P.getZ(i)); for (const a of Object.keys(cone.attributes)) if (a !== 'position' && a !== 'normal') cone.deleteAttribute(a); parts.push(cone.toNonIndexed()); n++; }
-    if (!parts.length) return; for (const a of Object.keys(g0.attributes)) if (a !== 'position' && a !== 'normal') g0.deleteAttribute(a);
-    try { o.geometry = mergeGeometries([g0, ...parts]); o.geometry.userData.smoothed = true; } catch (e) { /* attribute mismatch: leave the plain body */ } });
-  made.scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; if (o.geometry && !o.geometry.userData.smoothed) { const g2 = toCreasedNormals(o.geometry, 1.15); g2.userData.smoothed = true; o.geometry = g2; } o.material = Array.isArray(o.material) ? o.material.map((mt) => skin(mt, mt.name || o.name)) : skin(o.material, o.material.name || o.name); } });
   const hi = new THREE.Group(); hi.name = 'hi'; hi.add(wrap);
   const parts = { turrets: [], rotors: [], windows: null, flag: null, propellers: [], lights: [], upg: new THREE.Group(), muzzles: [], sub: false, L: def.len, B: def.beam, hU: 6, monster: { tilt, wrap, ph: Math.random() * 6.28, uni } };
   hi.add(parts.upg);
   { // churned water + foam where the beast meets the sea (pulses in animateShip)
     const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 20, 64, 64, 62); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.55, 'rgba(235,248,255,.75)'); gr.addColorStop(0.8, 'rgba(210,235,250,.25)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
     const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; const foam = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: tx, transparent: true, depthWrite: false, opacity: 0.8, fog: true }));
-    { wrap.updateMatrixWorld(true); const fb = new THREE.Box3().setFromObject(wrap), fc = fb.getCenter(new THREE.Vector3()); foam.position.set(fc.x, 0.35, fc.z); parts.monster.fx0 = fc.x; parts.monster.fz0 = fc.z; parts.monster.fR = Math.max(fb.max.x - fb.min.x, fb.max.z - fb.min.z) * 0.55; }
+    foam.position.set(0, 0.35, 0); parts.monster.fx0 = 0; parts.monster.fz0 = 0; parts.monster.fR = def.len * 0.55;
     foam.scale.set(def.len * 0.5, 1, def.len * 0.5); foam.renderOrder = 2; hi.add(foam); parts.monster.foam = foam; }
   const lod = new THREE.LOD(); lod.addLevel(hi, 0); lod.addLevel(new THREE.Group(), Math.max(6000, def.len * 30));
-  return { root: lod, hi, parts, def, mats: null, paint: '#000', mixer: null };
+  const beast = { root: lod, hi, parts, def, mats: null, paint: '#000', mixer: null, swap: null }; if (Models.has(key)) fill(); else beast.swap = Models.lazy(key).then((ok) => ok && fill()); return beast;
 }
 
 function buildSurface(def, hi, m, parts, paint, hU, cu) {
@@ -395,12 +358,13 @@ function buildSub(def, hi, m, parts) {
 
 // ---------------------------------------------------------------- upgrades -> visible model changes
 export function setUpgrades(ship, up = {}) {
+  ship.up = up;
   const { parts, def, mats: m } = ship; const g = parts.upg; while (g.children.length) g.remove(g.children[0]);
   if (def.design.sub) { if ((up.engine || 0) >= 2) { const f = mesh(new THREE.CylinderGeometry(def.beam * 0.12, def.beam * 0.16, def.len * 0.05, 10).rotateX(Math.PI / 2), m.gold, 0, 0, def.len * 0.52, false); g.add(f); } return; }
   const L = def.len, B = def.beam, dk = parts.dk, hU = parts.hU, cu = Math.pow(L / 100, 0.5);
   const maxTier = Math.max(0, ...Object.values(up).filter((v) => typeof v === 'number'));
   if ((up.armor || 0) >= 1 && !parts.pbr) for (const s of [-1, 1]) g.add(mesh(new THREE.BoxGeometry(0.4 + up.armor * 0.15, def.height * (0.06 + up.armor * 0.02), L * (0.4 + up.armor * 0.1)), m.dark, s * B * 0.51, def.height * 0.03, 0, false));
-  if ((up.radar || 0) >= 1) { const x = 0, y = parts.pbr ? parts.pbr.mast[0] * parts.pbr.sy : dk + hU * (parts.hU ? 2.6 + up.radar * 0.5 : 3), rz = parts.pbr ? parts.pbr.mast[1] * parts.pbr.sz : -L * 0.1; const r = hU * 0.12 * (1 + up.radar * 0.3); for (let i = 0; i < up.radar; i++) g.add(mesh(new THREE.SphereGeometry(r, 8, 6), m.radome, (i - (up.radar - 1) / 2) * r * 2.4, y, rz, false)); }
+  if ((up.radar || 0) >= 1) { const x = 0, y = parts.pbr ? parts.pbr.mast[0] * parts.pbr.sy : dk + hU * (parts.hU ? 2.6 + up.radar * 0.5 : 3), rz = parts.pbr ? parts.pbr.mast[1] * parts.pbr.sz : -L * 0.1, rx = parts.pbr ? parts.pbr.mast[2] * parts.pbr.sx : 0; const r = hU * 0.12 * (1 + up.radar * 0.3); for (let i = 0; i < up.radar; i++) g.add(mesh(new THREE.SphereGeometry(r, 8, 6), m.radome, rx + (i - (up.radar - 1) / 2) * r * 2.4, y, rz, false)); }
   if ((up.engine || 0) >= 1) for (const s of (L > 120 ? [-1, 1] : [0])) { const ex = mesh(new THREE.CylinderGeometry(0.25 * cu * (1 + up.engine * 0.3), 0.3 * cu * (1 + up.engine * 0.3), 0.8 * cu, 8), m.gold, s * B * 0.25, dk * 0.6, L / 2 + 0.3, false); ex.rotation.x = Math.PI / 2; g.add(ex); }
   if ((up.guns || 0) >= 1 && !parts.pbr) for (const t of parts.turrets) { const ring = mesh(new THREE.TorusGeometry(0.2 * cu * (1 + up.guns * 0.2), 0.06 * cu, 4, 10), m.gold, 0, 0, -t.len, false); t.bp.add(ring.clone()); }
   if ((up.missiles || 0) >= 1 && !parts.pbr) g.add(mesh(new THREE.BoxGeometry(B * 0.34, 0.5 * cu, B * 0.34 * (1 + up.missiles * 0.4)), [m.dark, m.dark, new THREE.MeshStandardMaterial({ map: vlsTex(8 * up.missiles), roughness: 0.6 }), m.dark, m.dark, m.dark], B * 0.2, dk + 0.25, L * 0.24, false));

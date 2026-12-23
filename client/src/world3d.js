@@ -3,10 +3,11 @@
 import { SkyLife } from './skylife.js';
 import { Underwater } from './underwater.js';
 import * as THREE from 'three';
-import { Models } from './models.js';
+import { Models, SWIM } from './models.js';
 import { Perf } from './perf.js';
 import { Marine } from './marine.js';
 import { SUB_UNI } from './submerge.js';
+import { Land, landHeight, landMaterial, icePatch, plant, isHarbour, placeBuildings } from './land.js';
 import { ISLANDS, REGIONS, WORLD, waveParams, localWeather, nightFactor, tideLevel, WAYPOINTS } from '../../shared/world.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -26,8 +27,6 @@ vec3 skyCol(vec3 d, vec3 top, vec3 hor, vec3 sunDir, vec3 sunCol, float night){
   return c;
 }`;
 
-// user-supplied high-detail harbour scenes (Z-up, vertex-coloured, 130 x 130 m footprint), one per naval/port island
-const HARBOUR = { spawn: 'harbour_carrier', fort: 'harbour_hq', port: 'harbour_cargo', drydock: 'harbour_yard', frost: 'harbour_sub' };
 export class World {
   constructor(renderer, quality = 2) {
     this.r = renderer; this.q = quality; this.scene = new THREE.Scene(); this.t = 0;
@@ -37,7 +36,7 @@ export class World {
       uSunDir: { value: this.sunDir }, uSunCol: { value: new THREE.Color(1, 0.95, 0.85) }, uTop: { value: new THREE.Color(0.2, 0.45, 0.85) }, uHor: { value: new THREE.Color(0.62, 0.78, 0.92) },
       uFogCol: { value: new THREE.Color(0.6, 0.72, 0.85) }, uIslO: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uFogDen: { value: 0.00035 }, uNight: { value: 0 }, uFoam: { value: 0.3 }, uFlash: { value: 0 }, uAmp: { value: 1 }, uTide: { value: 0 }, uCold: { value: 0 }, uRg: { value: new THREE.Vector4(0, 0, 1, 0) }, uRg2: { value: new THREE.Vector3(-1e6, 0, 700) }, uStorm: { value: 0 }, uCloud: { value: 0.3 }, uWind: { value: new THREE.Vector2(1, 0) },
     };
-    this.buildSky(); this.buildOcean(); this.buildLights(); this.buildIslands(); this.buildGlbScenery(); this.marine = Perf.on ? null : new Marine(this, this.q); this.buildRain(); this.buildFloes(); this.buildSeafloor(); this.uw = new Underwater(this); this.floor.visible = false; if (!Perf.on) this.buildAurora(); this.buildBorder();
+    this.buildSky(); this.buildOcean(); this.buildLights(); this.buildIslands(); this.marine = Perf.on ? null : new Marine(this, this.q); this.buildRain(); this.buildFloes(); this.buildSeafloor(); this.uw = new Underwater(this); this.floor.visible = false; if (!Perf.on) this.buildAurora(); this.buildBorder();
     this.scene.fog = new THREE.FogExp2(0x9fb8cc, 0.00035);
     this.pmrem = new THREE.PMREMGenerator(renderer); this.envT = 0;
   }
@@ -87,6 +86,7 @@ export class World {
     for (let i = 0; i < rings; i++) for (let j = 0; j < seg; j++) { const a = i * seg + j, b = i * seg + (j + 1) % seg, c = (i + 1) * seg + j, d = (i + 1) * seg + (j + 1) % seg; idx.push(a, c, b, b, c, d); }
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx);
     const U = this.uniforms;
+    const ot = Land.tex?.o; if (Land.tex) { Land.tex.o.anisotropy = this.q >= 3 ? 4 : this.q >= 2 ? 2 : 1; Land.tex.c.anisotropy = Land.tex.g.anisotropy = this.q >= 2 ? 4 : 1; } if (!ot) { const d = new THREE.DataTexture(new Uint8Array([128, 128, 40, 255]), 1, 1); d.needsUpdate = true; U.tSea = { value: d }; } else U.tSea = { value: ot };
     this.oceanMat = new THREE.ShaderMaterial({
       uniforms: U, transparent: true, side: THREE.DoubleSide, depthWrite: true,
       vertexShader: `uniform float uTime; uniform vec3 uCenter; uniform vec4 uW[4]; uniform float uS[4]; uniform float uAmp; uniform float uTide; uniform vec4 uRg; uniform vec3 uRg2;
@@ -95,36 +95,37 @@ export class World {
           for(int i=0;i<4;i++){ float ph = uW[i].z * (dot(w.xz, uW[i].xy) - uS[i] * uTime); h += uW[i].w * sin(ph); g += uW[i].w * uW[i].z * cos(ph) * uW[i].xy; }
           if (uRg2.y > 0.01) { vec2 rp = w.xz - uRg.xy; float pr = dot(rp, uRg.zw), lt = dot(rp, vec2(-uRg.w, uRg.z)); float e = (pr - uRg2.x) / 60.; float l = lt / uRg2.z; float rg = uRg2.y * exp(-e * e - l * l * l * l); h += rg; g += rg * (-2. * e / 60.) * uRg.zw; }
           w.y = h + uTide; vN = normalize(vec3(-g.x, 1., -g.y)); vWorld = w; vH = h; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }`,
-      fragmentShader: `varying vec3 vWorld; varying vec3 vN; varying float vH; uniform float uTime,uNight,uFoam,uFlash,uFogDen,uAmp,uCold; uniform vec3 uCam,uSunDir,uSunCol,uTop,uHor,uFogCol; uniform vec4 uIslO[12];
+      fragmentShader: `varying vec3 vWorld; varying vec3 vN; varying float vH; uniform float uTime,uNight,uFoam,uFlash,uFogDen,uAmp,uCold; uniform vec3 uCam,uSunDir,uSunCol,uTop,uHor,uFogCol; uniform vec4 uIslO[12]; uniform sampler2D tSea;
         ${SKY_FN}
         float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
         float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x), mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x), f.y); }
         void main(){
           vec3 V = uCam - vWorld; float dist = length(V); V /= dist;
           vec3 N = normalize(vN); vec2 p = vWorld.xz;
-          float lod = 1. / (1. + dist * 0.012);
-          N.xz += lod * 0.09 * vec2(vn(p * 0.55 + uTime * 0.35) + vn(p * 1.7 - uTime * 0.5) - 1., vn(p * 0.6 - uTime * 0.3 + 9.) + vn(p * 1.9 + uTime * 0.45) - 1.);
-          N.xz += lod * 0.035 * vec2(vn(p * 4.3 + uTime * 0.9) + vn(p * 7.9 - uTime * 1.1) - 1., vn(p * 4.7 - uTime * 0.8 + 3.) + vn(p * 8.3 + uTime * 1.2) - 1.);
-          N = normalize(N);
+          float lod = 1. / (1. + dist * 0.012); mat2 rA = mat2(0.80, -0.60, 0.60, 0.80), rB = mat2(-0.45, 0.89, -0.89, -0.45);
+          // wind sea: four scrolling octaves of a real wave-spectrum slope map (mip-mapping calms it with distance)
+          vec4 s1 = texture2D(tSea, p / 173. + uTime * vec2(0.011, 0.008)), s2 = texture2D(tSea, rA * p / 71. - uTime * vec2(0.017, 0.006)), s3 = texture2D(tSea, rB * p / 23. + uTime * vec2(0.031, -0.022)), s4 = ${this.q >= 2 ? 'texture2D(tSea, rA * p / 7.7 + uTime * vec2(-0.05, 0.06))' : 'vec4(0.5)'};
+          vec2 sl = (s1.xy - 0.5) * 0.42 + (transpose(rA) * (s2.xy - 0.5)) * 0.40 + (transpose(rB) * (s3.xy - 0.5)) * 0.30 + (transpose(rA) * (s4.xy - 0.5)) * 0.20; float chop = 0.75 + 0.5 * clamp(uAmp * 0.25, 0., 1.4);
+          N.xz -= sl * chop; N = normalize(N); float calm = clamp(dist / 1400., 0., 1.); N = normalize(mix(N, vec3(N.x * 0.55, N.y, N.z * 0.55), calm));
           float fres = clamp(0.03 + 0.97 * pow(1. - max(dot(N, V), 0.), 4.5), 0., 1.);
           vec3 R = reflect(-V, N); R.y = abs(R.y);
           vec3 sky = skyCol(R, uTop, uHor, uSunDir, uSunCol, uNight);
-          vec3 deep = mix(vec3(0.008, 0.075, 0.2), vec3(0.008, 0.04, 0.085), uCold), shallow = mix(vec3(0.03, 0.30, 0.40), vec3(0.03, 0.15, 0.22), uCold);
+          vec3 deep = mix(vec3(0.006, 0.050, 0.105), vec3(0.008, 0.034, 0.062), uCold), shallow = mix(vec3(0.018, 0.170, 0.225), vec3(0.025, 0.115, 0.155), uCold);
           float k = clamp(0.5 + vH * 0.35 / max(uAmp, 0.3), 0., 1.);
           vec3 body = mix(deep, shallow, k * 0.8) * (0.25 + 0.75 * clamp(uSunDir.y * 1.5 + 0.35, 0., 1.)) * (1. - uNight * 0.42);
           body += vec3(0.0, 0.12, 0.1) * pow(max(dot(N, uSunDir), 0.), 2.) * clamp(uSunDir.y, 0., 1.);  // subsurface scatter
-          { float sh = 0.; for (int i = 0; i < 12; i++) { vec4 I = uIslO[i]; if (I.z < 1.) continue; sh = max(sh, 1. - smoothstep(I.z * 0.9, I.z * 3.4, length(vWorld.xz - I.xy))); }
-            float sunK = 0.3 + 0.7 * clamp(uSunDir.y * 1.5 + 0.35, 0., 1.); float bed = vn(p * 0.045 + 3.) * 0.6 + vn(p * 0.2) * 0.4;
-            vec3 lag = mix(vec3(0.02, 0.42, 0.58), vec3(0.16, 0.80, 0.76), smoothstep(0.35, 0.95, sh));      // turquoise lagoon
-            lag = mix(lag, vec3(0.42, 0.86, 0.72), smoothstep(0.8, 1., sh) * smoothstep(0.35, 0.7, bed));      // pale sand flats
-            lag = mix(lag, vec3(0.03, 0.32, 0.36), smoothstep(0.5, 0.75, bed) * smoothstep(0.3, 0.8, sh) * 0.6); // dark reef patches
-            body = mix(body, lag * sunK * (1. - uNight * 0.55), sh * 0.9 * (1. - uCold)); }
+          { float sh = 0.; for (int i = 0; i < 12; i++) { vec4 I = uIslO[i]; if (I.z < 1.) continue; sh = max(sh, 1. - smoothstep(I.z * 0.92, I.z * 2.1, length(vWorld.xz - I.xy) + (s1.x - 0.5) * I.z * 0.25)); }
+            if (sh > 0.001) { float sunK = 0.3 + 0.7 * clamp(uSunDir.y * 1.5 + 0.35, 0., 1.); float bed = vn(p * 0.045 + 3.) * 0.6 + vn(p * 0.2) * 0.4;
+            vec3 lag = mix(vec3(0.012, 0.19, 0.27), vec3(0.055, 0.40, 0.42), smoothstep(0.25, 0.95, sh));      // turquoise lagoon
+            lag = mix(lag, vec3(0.24, 0.50, 0.43), smoothstep(0.72, 1., sh) * smoothstep(0.35, 0.7, bed));      // pale sand flats
+            lag = mix(lag, vec3(0.012, 0.15, 0.17), smoothstep(0.42, 0.8, bed) * smoothstep(0.3, 0.8, sh) * 0.5); // dark reef patches
+            body = mix(body, lag * sunK * (1. - uNight * 0.55), sh * 0.9 * (1. - uCold)); } }
           vec3 col = mix(body, sky, fres * 0.9);
-          float spec = pow(max(dot(R, uSunDir), 0.), 700.) * 5.; col += uSunCol * spec * (1. - uNight * 0.8);
-          float glit = smoothstep(0.80, 0.92, vn(p * 5. + uTime * 1.3) * 0.55 + vn(p * 11. - uTime * 1.7) * 0.45); col += uSunCol * pow(max(dot(R, uSunDir), 0.), 60.) * glit * 3.2 * lod * (1. - uNight * 0.85);   // sun glitter
+          float spec = pow(max(dot(R, uSunDir), 0.), mix(520., 90., calm)) * mix(4.5, 0.9, calm); col += uSunCol * spec * (1. - uNight * 0.8);
+          float glit = smoothstep(0.55, 0.85, vn(p * 5. + uTime * 1.3) * 0.55 + vn(p * 11. - uTime * 1.7) * 0.45); col += uSunCol * pow(max(dot(R, uSunDir), 0.), 60.) * glit * 3.2 * lod * (1. - uNight * 0.85);   // sun glitter
           float spec2 = pow(max(dot(R, -uSunDir * vec3(1.,-1.,1.)), 0.), 500.) * uNight * 1.2; col += vec3(0.5,0.6,0.9) * spec2;
           // foam on crests
-          float f = smoothstep(0.55, 1.0, (vH / max(uAmp, 0.3)) * 0.55 + 0.35 * vn(p * 0.8 + uTime * 0.2) + 0.25 * vn(p * 3. - uTime * 0.4) - 0.2) * uFoam;
+          float lace = texture2D(tSea, rA * p / 31. + uTime * 0.006).b * 0.6 + texture2D(tSea, p / 13. - uTime * 0.01).b * 0.4, crest = (vH / max(uAmp, 0.3)) * 0.5 + 0.5 * s1.b + 0.35 * vn(p * 0.045 + uTime * 0.05); float f = smoothstep(0.50, 0.95, crest * (0.35 + 1.25 * lace)) * uFoam;
           col = mix(col, vec3(0.92, 0.96, 1.0) * (0.35 + 0.65 * clamp(uSunDir.y + 0.5, 0., 1.)) * (1. - uNight * 0.5), clamp(f, 0., 0.9));
           col += vec3(0.6, 0.65, 0.85) * uFlash * 0.5;
           float ff = 1. - exp(-uFogDen * uFogDen * dist * dist); col = mix(col, uFogCol, clamp(ff, 0., 1.));
@@ -134,7 +135,7 @@ export class World {
     });
     this.ocean = new THREE.Mesh(geo, this.oceanMat); this.ocean.frustumCulled = false; this.ocean.renderOrder = 1; this.scene.add(this.ocean);
     // deep-water floor: what you see through the translucent sea from above (instead of the pale sky/fog behind it); follows the camera
-    this.deep = new THREE.Mesh(new THREE.PlaneGeometry(40000, 40000).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: SUB_UNI.uSubCol.value, fog: false })); this.deep.position.y = -46; this.deep.frustumCulled = false; this.deep.renderOrder = -2; this.scene.add(this.deep);
+    this.deep = new THREE.Mesh(new THREE.CircleGeometry(3800, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: SUB_UNI.uSubCol.value, fog: false })); this.deep.position.y = -46; this.deep.frustumCulled = false; this.deep.renderOrder = -2; this.scene.add(this.deep);
   }
   buildLights() {
     this.sun = new THREE.DirectionalLight(0xffffff, 3); this.sun.castShadow = this.q >= 2;
@@ -145,15 +146,16 @@ export class World {
   }
   // ----------------------------------------------------------------------- islands
   terrainHeight(i, x, z) { // local coords relative to island centre
+    const lh = landHeight(i, x, z); if (lh !== null) return lh;
     const d = Math.hypot(x, z) / i.r, k = Math.max(0, 1 - Math.pow(d / 0.95, 2));
     let n = fbm(x / 70 + i.seed, z / 70 + i.seed * 1.7, i.seed);
     let h = i.h * Math.pow(k, 1.15) * (0.55 + 0.9 * n);
-    if (i.kind === 'base' || i.kind === 'port' || i.kind === 'shipyard') { const flat = 1 - smooth(0.32, 0.72, d); h = lerp(h, HARBOUR[i.id] && Models.has(HARBOUR[i.id]) ? 5.5 : 5.5, flat); }
+    if (i.kind === 'base' || i.kind === 'port' || i.kind === 'shipyard') { const flat = 1 - smooth(0.32, 0.72, d); h = lerp(h, 5.5, flat); }
     if (i.kind === 'oil') return -50;
     return h - 6 * (1 - k) * (1 - k) - 3 * (1 - k);
   }
   buildIslands() {
-    this.islandGroup = new THREE.Group(); this.scene.add(this.islandGroup); this.nightMats = []; this.flames = [];
+    this.islandGroup = new THREE.Group(); this.scene.add(this.islandGroup); this.nightMats = []; this.flames = []; this.flora = [];
     const mats = { rock: new THREE.MeshStandardMaterial({ color: 0x6b6f72, roughness: 0.95 }), conc: new THREE.MeshStandardMaterial({ color: 0x8a9096, roughness: 0.85, metalness: 0.1 }), dark: new THREE.MeshStandardMaterial({ color: 0x2a2f34, roughness: 0.8, metalness: 0.3 }), steel: new THREE.MeshStandardMaterial({ color: 0x9aa4ad, roughness: 0.5, metalness: 0.6 }), wood: new THREE.MeshStandardMaterial({ color: 0x6b4a2b, roughness: 0.95 }), red: new THREE.MeshStandardMaterial({ color: 0xa83232, roughness: 0.6 }), rad: new THREE.MeshStandardMaterial({ color: 0xeeeeee, roughness: 0.4 }), road: new THREE.MeshStandardMaterial({ color: 0x33373b, roughness: 0.95 }), lamp: new THREE.MeshBasicMaterial({ color: 0x555544 }), warn: new THREE.MeshBasicMaterial({ color: 0x550000 }) };
     this.nightMats.push([mats.lamp, 0x555544, 0xffe9a0], [mats.warn, 0x550000, 0xff2020]);
     this.rotors = [];
@@ -161,68 +163,24 @@ export class World {
     const cyl = (r, h, m, x, y, z, p, s = 10) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, s), m); o.position.set(x, y + h / 2, z); o.castShadow = true; p.add(o); return o; };
     for (const isl of ISLANDS) {
       const g = new THREE.Group(); g.position.set(isl.x, 0, isl.z); g.name = isl.id; this.islandGroup.add(g);
-      if (isl.kind === 'oil') { this.buildOil(g, mats, box, cyl); continue; }
+      if (isl.kind === 'oil') { if (!Models.known('pbr_rig')) this.buildOil(g, mats, box, cyl); continue; }
+      if (isHarbour(isl)) continue; // detailed quay complex is placed by land.js
       if (isl.kind === 'berg') { this.buildBerg(isl, g); continue; }
       if (isl.kind === 'wreck') { this.buildWreck(isl, g); continue; }
-      const size = isl.r * 2.5, seg = this.q >= 2 ? 96 : this.q === 1 ? 72 : 48;
+      const size = isl.r * 2.15, seg = Math.round((this.q >= 2 ? 150 : this.q === 1 ? 100 : 64) * (isl.r > 280 ? 1 : 0.75));
       const geo = new THREE.PlaneGeometry(size, size, seg, seg); geo.rotateX(-Math.PI / 2);
-      const p = geo.attributes.position, col = new Float32Array(p.count * 3); const C = new THREE.Color();
-      for (let v = 0; v < p.count; v++) {
-        const x = p.getX(v), z = p.getZ(v), h = this.terrainHeight(isl, x, z); p.setY(v, h);
-        const d = Math.hypot(x, z) / isl.r, n = fbm(x / 25 + 3, z / 25, isl.seed);
-        if (isl.ice && !(isl.kind === 'base' && d < 0.45)) C.setRGB(0.84 + n * 0.1, 0.9 + n * 0.06, 0.97 - n * 0.02); else if (HARBOUR[isl.id] && Models.has(HARBOUR[isl.id])) { if (d < 0.8) C.setRGB(0.13 + n * 0.03, 0.14 + n * 0.03, 0.14 + n * 0.03); else C.setRGB(0.55, 0.5, 0.36); } else if (h < 1.5) C.setRGB(0.78, 0.7, 0.5); else if (isl.kind === 'base' || isl.kind === 'port' || isl.kind === 'shipyard') C.setRGB(0.45 + n * 0.1, 0.48 + n * 0.1, 0.46); else if (h < 8) C.setRGB(0.32 + n * 0.1, 0.5 + n * 0.12, 0.2); else if (h < isl.h * 0.55) C.setRGB(0.22 + n * 0.1, 0.38 + n * 0.1, 0.16); else if (h < isl.h * 0.8 || isl.h < 120) C.setRGB(0.42 + n * 0.1, 0.4 + n * 0.08, 0.38); else C.setRGB(0.92, 0.94, 0.97);
-        if (isl.kind === 'enemy' && h > 3 && h < 25) C.multiplyScalar(0.7);
-        col[v * 3] = C.r; col[v * 3 + 1] = C.g; col[v * 3 + 2] = C.b;
-      }
-      geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.computeVertexNormals();
-      const t = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 })); t.receiveShadow = true; t.castShadow = true; g.add(t);
-      this.populate(isl, g, mats, box, cyl);
+      const shape = (gm) => { const p = gm.attributes.position; for (let v = 0; v < p.count; v++) p.setY(v, this.terrainHeight(isl, p.getX(v), p.getZ(v))); // drop the invisible underwater quads, they only cost time
+        const ix = gm.index.array, keep = []; for (let q = 0; q < ix.length; q += 3) if (Math.max(p.getY(ix[q]), p.getY(ix[q + 1]), p.getY(ix[q + 2])) > -5) keep.push(ix[q], ix[q + 1], ix[q + 2]); gm.setIndex(keep); gm.computeVertexNormals(); return gm; };
+      const near = new THREE.Mesh(shape(geo), landMaterial(isl, this.q < 2)), farG = new THREE.PlaneGeometry(size, size, 40, 40); farG.rotateX(-Math.PI / 2); const far = new THREE.Mesh(shape(farG), landMaterial(isl, true)); near.receiveShadow = true; near.castShadow = this.q >= 2;
+      const t = new THREE.LOD(); t.addLevel(near, 0); t.addLevel(far, isl.r + (this.q >= 2 ? 900 : 550)); g.add(t);
+      this.populate(isl, g, mats, box, cyl); for (const f of plant(isl, g, (x, z) => this.terrainHeight(isl, x, z), this.q)) this.flora.push({ f, x: isl.x, z: isl.z, r: isl.r, rock: f.userData.rock });
     }
-  }
-  /** User-supplied GLB mountains + substations, placed over the procedural islands (collision still uses the island radius). */
-  buildGlbScenery() {
-    this.mixers = []; if (!Models.enabled) return;
-    const MT = { tempest: 'single', twin: 'twin', redoubt: 'mesa' };
-    const put = (key, parent, x, y, z, sx, sy, sz, ry = 0) => {
-      const m = Models.make(key); if (!m) return null; const o = new THREE.Group(); o.add(m.scene); o.position.set(x, y, z); o.scale.set(sx, sy, sz); o.rotation.y = ry; parent.add(o);
-      if (m.clips.length) { const mx = new THREE.AnimationMixer(m.scene); for (const c of m.clips) { const a = mx.clipAction(c); a.play(); a.time = Math.random() * c.duration; } this.mixers.push(mx); }
-      return o;
-    };
-    for (const isl of ISLANDS) {
-      const g = this.islandGroup.getObjectByName(isl.id); if (!g) continue;
-      const hk = HARBOUR[isl.id];
-      if (hk && Models.has(hk)) { // swap the procedural boxes for the detailed harbour, sitting on a flattened, low island
-        for (const c of [...g.children]) g.remove(c);                       // no island disc: the harbour is a free-standing quay complex on the water
-        const sc = (isl.r * 4.6) / 130, a0 = isl.seed * 0.9; const o = put(hk, g, 0, -3.2, 0, sc, sc, sc, a0); if (o) { const m = o.children[0]; m.rotation.x = -Math.PI / 2; m.traverse((c) => { if (c.name === 'ocean') c.visible = false; if (c.isMesh && c.material) { c.material.vertexColors = true; c.material.roughness = 0.85; c.material.metalness = 0.1; c.material.color.setScalar(0.62); c.material.needsUpdate = true; } });
-          // quay lamps: glowing bulbs on poles dropped onto upward-facing surfaces (lit at night via nightMats)
-          const hm = m.getObjectByName('harbour_merged'); if (hm) { const pa = hm.geometry.attributes.position, na = hm.geometry.attributes.normal, cand = []; for (let i = 0; i < pa.count; i += 3) if (na.getZ(i) > 0.92) cand.push(i);
-            let seed = isl.seed * 7 + 3; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647; const picks = [];
-            for (let tries = 0; tries < 900 && picks.length < 44 && cand.length; tries++) { const i = cand[(rnd() * cand.length) | 0], x = pa.getX(i), y = pa.getY(i), z = pa.getZ(i); if (picks.every((q) => Math.hypot(q[0] - x, q[1] - y) > 9)) picks.push([x, y, z]); }
-            if (picks.length) { const poleG = new THREE.CylinderGeometry(0.035, 0.05, 0.62, 5).rotateX(Math.PI / 2).translate(0, 0, 0.31), bulbG = new THREE.SphereGeometry(0.24, 8, 6).translate(0, 0, 0.7);
-              const poles = new THREE.InstancedMesh(poleG, new THREE.MeshStandardMaterial({ color: 0x2a2f33, roughness: 0.7, metalness: 0.5 }), picks.length), bulbs = new THREE.InstancedMesh(bulbG, this.harbLamp || (this.harbLamp = new THREE.MeshBasicMaterial({ color: 0x3a3320 })), picks.length), mt = new THREE.Matrix4();
-              picks.forEach((q, k) => { mt.setPosition(q[0], q[1], q[2]); poles.setMatrixAt(k, mt); bulbs.setMatrixAt(k, mt); }); poles.frustumCulled = bulbs.frustumCulled = false; m.add(poles, bulbs);
-              if (!this._harbLampReg) { this._harbLampReg = true; this.nightMats.push([this.harbLamp, 0x3a3320, 0xffd98a]); } } }
-        }
-        continue;
-      }
-      const key = MT[isl.id] || (isl.kind === 'glacier' ? (isl.seed % 2 ? 'single' : 'twin') : null);
-      if (key && Models.has(key)) {
-        const bb = Models.box(key), w = bb.max.x - bb.min.x, hgt = bb.max.y - bb.min.y; const sx = (isl.r * 1.7) / w, sy = isl.h / hgt;
-        const terr = g.children.find((c) => c.isMesh); if (terr) terr.scale.y = 0.28;       // low beach skirt under the GLB peak
-        for (const c of [...g.children]) if (c !== terr) g.remove(c);                         // procedural props were placed for the old heights; the GLB carries its own
-        const o = put(key, g, 0, -bb.min.y * sy - 0.5, 0, sx, sy, sx, isl.seed);
-        if (o && isl.kind === 'glacier') o.traverse((c) => { if (/Pine|Wind_Sway/.test(c.name)) c.visible = false; if (c.isMesh && c.material) { if (/Grass/.test(c.material.name)) c.material.color.setRGB(0.88, 0.94, 1); else if (/Rock/.test(c.material.name)) c.material.color.setRGB(0.55, 0.68, 0.8); } });
-      }
-      if ((isl.kind === 'base' || isl.kind === 'port' || isl.kind === 'shipyard') && Models.has('substation')) {
-        const bb = Models.box('substation'), sc = Math.max(1.6, isl.r / 110), a = isl.seed * 0.37;
-        const x = Math.cos(a) * isl.r * 0.3, z = Math.sin(a) * isl.r * 0.3; put('substation', g, x, this.terrainHeight(isl, x, z) - bb.min.y * sc + 0.1, z, sc, sc, sc, a);
-      }
-    }
+    placeBuildings(this, ISLANDS, mats);
   }
   /** Iceberg: faceted white/cyan ice, mostly submerged (the waterline hides the rest). One of four shared shapes per quality. */
   buildBerg(isl, g) {
     this.bergGeo = this.bergGeo || [0, 1, 2, 3].map((v) => {
-      const geo = new THREE.IcosahedronGeometry(1, this.q >= 2 ? 3 : 2); const p = geo.attributes.position, col = new Float32Array(p.count * 3); const C = new THREE.Color();
+      const geo = new THREE.IcosahedronGeometry(1, this.q >= 2 ? 5 : 3); const p = geo.attributes.position, col = new Float32Array(p.count * 3); const C = new THREE.Color();
       for (let i = 0; i < p.count; i++) {
         let x = p.getX(i), y = p.getY(i), z = p.getZ(i); const n = fbm(x * 2.2 + v * 7, z * 2.2 + y * 1.3, 17 + v);
         const k = 0.72 + n * 0.55; x *= k; z *= k; y = y > 0 ? y * (0.5 + n * 1.1 + (v % 2) * 0.35) : y * 0.3; p.setXYZ(i, x, y, z);
@@ -230,7 +188,7 @@ export class World {
       }
       geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.computeVertexNormals(); return geo;
     });
-    this.bergMat = this.bergMat || new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.02, flatShading: true, envMapIntensity: 1.3 });
+    this.bergMat = this.bergMat || new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.02, flatShading: true, envMapIntensity: 1.3 }); icePatch(this.bergMat);
     const m = new THREE.Mesh(this.bergGeo[isl.seed % 4], this.bergMat); m.scale.set(isl.r * 0.98, isl.h, isl.r * 0.98); m.rotation.y = isl.seed; m.position.y = -isl.h * 0.12; m.castShadow = m.receiveShadow = true; g.add(m);
   }
   /** Wreck of a Titanic-style liner, bow high out of the water, four buff funnels, ice all around. */
@@ -251,14 +209,6 @@ export class World {
   }
   populate(isl, g, mats, box, cyl) {
     const R = (a, b, s) => a + (b - a) * hash(s, isl.seed, 5.5);
-    // trees
-    if (!isl.ice && ['mountain', 'island', 'enemy', 'restricted', 'base'].includes(isl.kind)) {
-      const n = Math.round((isl.kind === 'mountain' ? 320 : 150) * (this.q + 1) / 3);
-      const geo = new THREE.ConeGeometry(2.2, 9, 6); geo.translate(0, 4.5, 0);
-      const im = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: 0x1f4a26, roughness: 1 }), n); const m4 = new THREE.Matrix4(); let k = 0;
-      for (let i = 0; i < n * 2 && k < n; i++) { const a = hash(i, isl.seed, 1) * 6.283, d = Math.sqrt(hash(i, isl.seed, 2)) * isl.r * 0.88; const x = Math.cos(a) * d, z = Math.sin(a) * d, h = this.terrainHeight(isl, x, z); if (h < 3 || h > isl.h * 0.6) continue; if ((isl.kind === 'base') && Math.hypot(x, z) < isl.r * 0.55) continue; const s = 0.6 + hash(i, isl.seed, 3) * 1.1; m4.compose(new THREE.Vector3(x, h - 0.5, z), new THREE.Quaternion(), new THREE.Vector3(s, s, s)); im.setMatrixAt(k++, m4); }
-      im.count = k; im.castShadow = this.q >= 2; g.add(im);
-    }
     const flat = 5.5;
     if (isl.kind === 'base') {
       box(isl.r * 0.9, 0.3, 26, mats.road, 0, flat, isl.r * 0.1, g); // runway
@@ -291,9 +241,6 @@ export class World {
       for (let i = 0; i < 6; i++) { const a = i * 1.05, d = isl.r * 0.5, x = Math.cos(a) * d, z = Math.sin(a) * d, h = this.terrainHeight(isl, x, z); box(14, 5, 14, mats.dark, x, h, z, g); cyl(1.4, 6, mats.steel, x, h + 5, z, g); }
       const rad = new THREE.Mesh(new THREE.SphereGeometry(14, 14, 10), mats.rad); rad.position.set(0, this.terrainHeight(isl, 0, 0) + 20, 0); g.add(rad);
       for (let i = 0; i < 8; i++) { const a = i * 0.785, x = Math.cos(a) * isl.r * 0.82, z = Math.sin(a) * isl.r * 0.82, h = this.terrainHeight(isl, x, z); cyl(0.4, 8, mats.warn, x, h, z, g, 6); }
-    }
-    if (isl.kind === 'mountain') {
-      for (let i = 0; i < 24; i++) { const a = hash(i, isl.seed, 9) * 6.283, d = hash(i, isl.seed, 10) * isl.r * 0.8, x = Math.cos(a) * d, z = Math.sin(a) * d, h = this.terrainHeight(isl, x, z); if (h < 6) continue; const r = new THREE.Mesh(new THREE.DodecahedronGeometry(3 + hash(i, isl.seed, 11) * 6, 0), mats.rock); r.position.set(x, h, z); r.castShadow = true; g.add(r); }
     }
   }
   buildOil(g, mats, box, cyl) {
@@ -334,7 +281,7 @@ export class World {
   }
   // ----------------------------------------------------------------------- per frame
   update(dt, t, cam, w, tod, windVec) {
-    const U = this.uniforms; this.t = t; U.uTime.value = t; this.marine?.update(dt, t, cam); for (const mx of this.mixers || []) mx.update(dt);
+    const U = this.uniforms; this.t = t; U.uTime.value = t; this.marine?.update(dt, t, cam); SWIM.uT.value = t;
     const lw = localWeather(w, cam.position.x, cam.position.z), night = nightFactor(tod);
     if (this.deep) { this.deep.position.x = cam.position.x; this.deep.position.z = cam.position.z; this.deep.visible = cam.position.y > -0.5; }
     if (this.borders) for (const B of this.borders) { const d = B.pz ? Math.abs(B.pz - cam.position.z) : Math.abs(B.px - cam.position.x); B.mat.opacity = clamp(1 - Math.abs(d) / 900, 0, 1); B.mat.visible = B.mat.opacity > 0.01; } // world-edge wall only shows when you are near it
@@ -383,6 +330,9 @@ export class World {
     this.updateRogue(); this.updateFloes(dt, t);
     for (const r of this.rotors) r.rotation.y += dt * 1.4;
     for (const f of this.flames) { f.scale.set(1 + Math.sin(t * 17) * 0.15, 1 + Math.sin(t * 23) * 0.3, 1); }
+    if (this.nightGlass) for (const m of this.nightGlass) m.emissiveIntensity = night * 1.5;
+    if (((this.cullN = (this.cullN || 0) + 1) & 7) === 1) { const cd = (o) => Math.hypot(o.x - cam.position.x, o.z - cam.position.z) - o.r, H = this.q >= 2; // distant clutter and shadows off (checked every 8 frames)
+      for (const f of this.flora) { const d = cd(f); f.f.visible = d < (f.rock ? (H ? 900 : 500) : H ? 1700 : 1000); f.f.castShadow = H && d < 250; } for (const q of this.sites || []) { const d = cd(q); for (const m of q.far) m.visible = d < (H ? 900 : 450); for (const m of q.cast) m.castShadow = H && d < 350; } }
     for (const [m, off, on] of this.nightMats) m.color.setHex(night > 0.35 ? on : off);
     // env map refresh (PBR reflections from the live sky)
     this.envT -= dt; if (this.envT <= 0 && this.q >= 2) { this.envT = 6; const old = this.envRT; this.envRT = this.pmrem.fromScene(this.envScene, 0.04); this.scene.environment = this.envRT.texture; this.scene.environmentIntensity = 0.55 + 0.4 * day; if (old) old.dispose(); }

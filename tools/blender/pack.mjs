@@ -1,0 +1,8 @@
+// Shrink a Blender GLB for the game: weld, meshopt-compress. Positions stay unquantised so nodes keep their plain transforms (turret pivots, empties).
+//   node tools/blender/pack.mjs <in.glb> <out.glb>
+import { NodeIO } from '@gltf-transform/core'; import { ALL_EXTENSIONS, EXTMeshoptCompression } from '@gltf-transform/extensions'; import { dedup, prune, weld, reorder, quantize } from '@gltf-transform/functions'; import { MeshoptEncoder, MeshoptDecoder } from 'meshoptimizer'; import fs from 'node:fs';
+await MeshoptEncoder.ready; await MeshoptDecoder.ready; const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder });
+const [, , a, b] = process.argv, d = await io.read(a);
+for (const m of d.getRoot().listMeshes()) for (const p of m.listPrimitives()) { const P = p.getAttribute('POSITION').getArray(); for (let i = 0; i < P.length; i++) P[i] = Math.round(P[i] * 512) / 512; const L = p.getAttribute('_LIMB'); if (L) { const q = L.getArray(); for (let i = 0; i < q.length; i++) q[i] = Math.round(q[i] * 128) / 128; } }
+await d.transform(dedup({ propertyTypes: ['Accessor', 'Texture'] }), /* never merge materials: Paint and Fixed share textures but the game tints only Paint */ weld(), reorder({ encoder: MeshoptEncoder }), quantize({ pattern: /^(NORMAL|TEXCOORD_0)$/, quantizeNormal: 8, quantizeTexcoord: 12 }), prune({ keepLeaves: true, keepAttributes: true }));
+d.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.QUANTIZE }); await io.write(b, d); console.log(b.split('/').pop(), (fs.statSync(a).size / 1024) | 0, '->', (fs.statSync(b).size / 1024) | 0, 'KB');

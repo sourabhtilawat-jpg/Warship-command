@@ -5,14 +5,9 @@ import { Perf } from './perf.js';
 // Also mounts the loadout's weapon GLBs on deck and puts animated sailors (officer, gunners, loaders, deck crew) aboard.
 import * as THREE from 'three';
 import { Models } from './models.js';
+import { navyOf, isNavyPaint } from './ship_detail.js';
 import { slotLoadout } from '../../shared/data.js';
 
-const KIND = { A: 'Patrol_Gunboat', B: 'Frigate', C: 'destroyer', D: 'battle', E: 'carrier', F: 'sub' };
-const BY_ID = { viper: 'Patrol_Gunboat', sentinel: 'Patrol_Gunboat', hornet: 'Patrol_Gunboat', bulwark: 'Patrol_Gunboat', havoc: 'Corvette', tempest: 'Frigate', marlin: 'Littoral_Combat_Ship',
-  aegis: 'Guided_Missile_Destroyer', titan: 'Missile_Cruiser', phantom: 'destroyer', sentry: 'Guided_Missile_Destroyer', dreadnought: 'battle', bastion: 'Dreadnought', atomic: 'battle', leviathan: 'Dreadnought', falcon: 'Amphibious_Assault_Ship', colossus: 'carrier', poseidon: 'carrier',
-  corsair: 'Corvette', mercy: 'Hospital_Support_Ship', frostbreaker: 'Arctic_Icebreaker', valkyrie: 'Missile_Cruiser', landfall: 'Amphibious_Assault_Ship' };
-const HULLISH = /Hull$|^Deck$|Flight_Deck|Armoured_Deck|Stripe|Pressure/;   // nodes stretched along the length
-export const glbKind = (def) => { if (def.design?.sub !== true && def.cat !== 'F') return null; const k = BY_ID[def.id] || KIND[def.cat]; return k && Models.has(k) ? k : null; };   // surface hulls are procedural (ships.js); only submarines use GLB hulls
 
 // weapon id -> mount model (by ship length) and where on deck it goes: [forward fraction of L, side fraction of half-beam]
 const MOUNT = {
@@ -69,88 +64,51 @@ export function addCrew(def, hi, parts, L, B, s, deckY, deckFn) {
   hi.add(group); parts.crew = { group, mixers };
 }
 
-export function buildGlbBody(def, opts, hi, m, parts) {
-  const kind = glbKind(def); if (!kind) return false;
-  const made = Models.make(kind); if (!made) return false;
-  const { scene, clips } = made; const L = def.len, B = def.beam;
-  const bb = Models.box(kind); const mlen = bb.max.x - bb.min.x, mwid = bb.max.z - bb.min.z, mh = bb.max.y - bb.min.y;
-  const sBeam = B / mwid, sH = def.height / mh, s = Math.pow(sBeam, 0.7) * Math.pow(sH, 0.3);
-  const f = Math.max(1, (L / mlen) / s);                      // extra stretch along the length
-  const root = scene.getObjectByName('Hull_Animation_Root') || scene.getObjectByName('Floating_Hull_Root') || scene;
-  const mats = new Set(); let deckTop = 0.8;
-  for (const ch of root.children) {
-    if (ch.name === 'Shaped_Main_Hull' && ch.isMesh) { ch.geometry.computeBoundingBox(); const { min, max } = ch.geometry.boundingBox; const sy = (0.64 - min.y) / (max.y - min.y); ch.scale.y = sy; ch.position.y = min.y * (1 - sy); } // close the gap under the deck
-    ch.position.x *= f; if (HULLISH.test(ch.name)) { ch.scale.x *= f; if (/Deck/.test(ch.name) && ch.isMesh) { ch.geometry.computeBoundingBox(); deckTop = ch.position.y + ch.geometry.boundingBox.max.y; } }
-  }
-  scene.traverse((o) => { if (o.isMesh) { for (const mt of [].concat(o.material)) mats.add(mt); } });
-  for (const mt of mats) {
-    if (/Hull_(Painted|Armour)/.test(mt.name)) { mt.color.set(parts.paint || opts.paint || '#6b7480'); mt.roughness = 0.5; mt.metalness = 0.35; }
-    if (/Glass/.test(mt.name)) { mt.emissive = new THREE.Color(0xffd9a0); mt.emissiveIntensity = 0; m.glass = mt; }
-    mt.envMapIntensity = 1.0;
-  }
-  // animation: stretch position tracks the same way, random phase so a fleet isn't in lock-step
-  const fixed = clips.map((c) => { const k = c.clone(); for (const t of k.tracks) if (t.name.endsWith('.position')) for (let i = 0; i < t.values.length; i += 3) t.values[i] *= f; return k; });
-  const mixer = new THREE.AnimationMixer(scene);
-  for (const c of fixed) { const a = mixer.clipAction(c); a.play(); a.time = Math.random() * c.duration; }
-  // turrets: pivot (yaw, aimTurrets) -> turret ; barrels hang off a pitch group whose local X is the model's Z
-  const turrets = []; const list = []; scene.traverse((o) => { if (/Turret/.test(o.name) && o.parent) list.push(o); });
-  for (const T of list) {
-    const par = T.parent, pivot = new THREE.Group(); pivot.position.copy(T.position); T.position.set(0, 0, 0); par.add(pivot); pivot.add(T);
-    const barrels = T.children.filter((c) => c.isMesh);
-    const bpar = new THREE.Group(); bpar.rotation.y = Math.PI / 2; const bp = new THREE.Group(); const bin = new THREE.Group(); bin.rotation.y = -Math.PI / 2;
-    bpar.add(bp); bp.add(bin); for (const b of barrels) bin.add(b); T.add(bpar);
-    const main = L >= 90;
-    turrets.push({ pivot, gun: T, bp, len: 4 * s, base: new THREE.Vector3(pivot.position.x * s, pivot.position.y * s, pivot.position.z * s), main, n: barrels.length || 1 });
-  }
-  // model faces +X; game forward is -z
-  const wrap = new THREE.Group(); wrap.rotation.y = Math.PI / 2; wrap.scale.setScalar(s); wrap.add(scene); hi.add(wrap);
-  const draft = -bb.min.y * s; parts.dk = (bb.max.y * 0.35) * s; parts.glb = kind;
-  parts.turrets = turrets; parts.hU = Math.max(parts.hU, s * 1.5);
-  const nl = (mat, x, y, z) => { const o = new THREE.Mesh(new THREE.SphereGeometry(0.25 * Math.sqrt(L / 100), 6, 4), mat); o.position.set(x, y, z); hi.add(o); };
-  const ny = parts.dk + (bb.max.y * 0.5) * s; nl(m.lightR, -B * 0.5, ny, -L * 0.2); nl(m.lightG, B * 0.5, ny, -L * 0.2); nl(m.lightW, 0, bb.max.y * s * 0.95, L * 0.3);
-  parts.propellers = []; parts.draft = draft;
-  hi.updateMatrixWorld(true);
-  const deckY = deckTop * s;
-  // livery: every class gets its own coloured boot-stripe + bow number so fleets are told apart at a glance
-  { let h = 7; for (const ch of def.id) h = (h * 131 + ch.charCodeAt(0)) >>> 0; const stripe = def.design?.stripe ?? [0xc0392b, 0x2e6da4, 0xd4a017, 0x2e8b57, 0x7d3c98, 0xe67e22][h % 6];
-    const bandMat = new THREE.MeshBasicMaterial({ color: stripe }); const wl = Math.max(0.6, draft * 0.35);
-    for (const side of [-1, 1]) { const band = new THREE.Mesh(new THREE.BoxGeometry(0.4, Math.max(0.5, L * 0.006), L * 0.78), bandMat); band.position.set(side * (B * 0.5 + 0.1), wl, 0); hi.add(band); }
-    if (!def.design?.pirate) { const c = document.createElement('canvas'); c.width = 128; c.height = 64; const g = c.getContext('2d'); g.fillStyle = '#f4f4f4'; g.font = 'bold 54px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(10 + (h % 90)), 64, 34);
-      const tex = new THREE.CanvasTexture(c); for (const side of [-1, 1]) { const pl = new THREE.Mesh(new THREE.PlaneGeometry(L * 0.07, L * 0.035), new THREE.MeshBasicMaterial({ map: tex, transparent: true })); pl.position.set(side * (B * 0.5 + 0.35), Math.max(deckY * 0.55, wl + L * 0.03), -L * 0.3); pl.rotation.y = side * Math.PI / 2; hi.add(pl); } } }
-  if (kind !== 'sub') { mountWeapons(def, opts, hi, parts, L, B, s, deckY); if (opts.crew !== false && !Perf.on) addCrew(def, hi, parts, L, B, s, deckY); }
-  return { mixer };
-}
-
 // ---------------------------------------------------------------- Blender ships: detailed, texture-baked hulls (tools/blender/*.py)
-// Authored in metres in the game's own frame (bow -z, waterline y = 0), so they only need scaling to the class' length and beam.
-// Skipped in performance mode, where the light procedural hull is used instead.
-const PBR = { aegis: 'pbr_destroyer', sentry: 'pbr_destroyer', titan: 'pbr_destroyer', valkyrie: 'pbr_destroyer' };
-const PBR_REF = { pbr_destroyer: { L: 120, B: 14.5, deck: 6, stacks: [[0, 16.6, 9.1], [0, 15.8, 23.1]], mast: [23.9, -8.7], num: [6.4, 3.4, -38] } };
-export const pbrKind = (def) => { const k = PBR[def.id]; return k && !Perf.on && !def.design?.sub && Models.has(k) ? k : null; };
+// Authored in metres in the game's own frame (bow -z, waterline y = 0); empties in the file carry its size, deck height, funnels and masts.
+// Performance mode keeps the light procedural hulls (submarines are light enough to use always).
+const PBR = { viper: 'patrol', sentinel: 'patrol', hornet: 'patrol', bulwark: 'patrol', havoc: 'frigate', tempest: 'frigate', marlin: 'frigate', corsair: 'frigate', mercy: 'frigate', aegis: 'destroyer', sentry: 'destroyer', titan: 'destroyer', valkyrie: 'destroyer',
+  phantom: 'stealth', frostbreaker: 'icebreaker', dreadnought: 'battleship', bastion: 'battleship', leviathan: 'battleship', atomic: 'arsenal', landfall: 'arsenal', falcon: 'carrier', colossus: 'carrier', poseidon: 'carrier', barracuda: 'submarine', nautilus: 'submarine', shadow: 'submarine',
+  pirate_skiff: 'patrol', pirate_gunboat: 'patrol', pirate_frigate: 'frigate', enemy_destroyer: 'destroyer', enemy_cruiser: 'arsenal', enemy_battleship: 'battleship', iron_colossus: 'battleship', enemy_sub: 'submarine', cargo: 'cargo', tanker: 'tanker' };
+export const pbrKind = (def) => { const k = PBR[def.id]; return k && !globalThis.__noGlb && (!Perf.on || k === 'submarine') && Models.known('pbr_' + k) ? 'pbr_' + k : null; };
+const CLEAN = /[._]\d+$/;
+/** Lay a flat decal onto the hull side by ray casting, so numbers and crosses follow the plating. */
+function drape(hi, hull, tex, w, h, y, z, X) {
+  const mat = new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false }), ray = new THREE.Raycaster(), a = new THREE.Vector3(), inv = new THREE.Matrix4().copy(hi.matrixWorld).invert();
+  for (const sd of [-1, 1]) { const geo = new THREE.PlaneGeometry(w, h, 10, 4), P = geo.attributes.position; let ok = true;
+    for (let i = 0; i < P.count; i++) { a.set(sd * X, y + P.getY(i), z - sd * P.getX(i)).applyMatrix4(hi.matrixWorld); ray.set(a, new THREE.Vector3(-sd, 0, 0).transformDirection(hi.matrixWorld)); const hit = ray.intersectObject(hull, true)[0]; if (!hit) { ok = false; break; } const q = hit.point.applyMatrix4(inv); P.setXYZ(i, q.x + sd * X * 0.004, q.y, q.z); }
+    if (ok) { geo.computeVertexNormals(); hi.add(new THREE.Mesh(geo, mat)); } }
+}
+const canvasTex = (w, h, fn) => { const c = document.createElement('canvas'); c.width = w; c.height = h; fn(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
 export function buildPbrBody(def, opts, hi, m, parts) {
   const kind = pbrKind(def), made = kind && Models.make(kind); if (!made) return false;
-  const ref = PBR_REF[kind], sx = def.beam / ref.B, sz = def.len / ref.L, sy = Math.sqrt(sx * sz), wrap = new THREE.Group(); wrap.scale.set(sx, sy, sz); wrap.add(made.scene); hi.add(wrap);
-  const uniq = new Map(); // make() clones materials per mesh: share one per name so a ship is a handful of programs/uniform sets
-  made.scene.traverse((o) => { if (!o.isMesh) return; const nm = o.material.name.replace(/\.\d+$/, ''); let mt = uniq.get(nm); if (!mt) { mt = o.material; uniq.set(nm, mt);
-      if (nm === 'Paint') mt.color.set(parts.paint || '#7d8790').multiplyScalar(0.58); // navy greys are matt and darker than the flat-shaded hulls' swatch
-      if (mt.roughnessMap) { mt.aoMap = mt.roughnessMap; mt.aoMapIntensity = 0.8; for (const t of [mt.map, mt.roughnessMap, mt.normalMap]) if (t) t.anisotropy = 8; }
+  const nodes = {}; made.scene.traverse((o) => { if (o.name) nodes[o.name] = o; }); const all = (re) => Object.keys(nodes).filter((n) => re.test(n)).map((n) => nodes[n]);
+  const R = nodes.Ref?.position, rB = R ? R.x : 14.5, rL = R ? -R.z : 120, sx = def.beam / rB, sz = def.len / rL, sy = Math.sqrt(sx * sz), wrap = new THREE.Group(); wrap.scale.set(sx, sy, sz); wrap.add(made.scene); hi.add(wrap);
+  const at = (o) => [o.position.x * sx, o.position.y * sy, o.position.z * sz], white = def.id === 'mercy' && !opts.paint, uniq = new Map(), custom = !white && opts.paint && !isNavyPaint(opts.paint) && !def.design?.enemy && !def.design?.pirate;
+  made.scene.traverse((o) => { if (!o.isMesh) return; const nm = o.material.name.replace(CLEAN, ''), up = custom && nm === 'Paint' && !/^(Hull|Flight)/.test(o.name) && !/^(Hull|Flight)/.test(o.parent.name), uk = nm + (up ? '^' : ''); let mt = uniq.get(uk); if (!mt) { mt = o.material; uniq.set(uk, mt); // one material per name and ship: few programs, one paint colour
+      if (nm === 'Paint') { // real naval paint is a mid-tone: hold the brightness of the pale fleet swatches down, keep the hue, let a chosen custom colour run a bit brighter
+        const c = mt.color.set(white ? '#eef0f0' : parts.paint || '#7d8790'), l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b, top = white ? 0.5 : def.design?.dark ? 0.045 : opts.paint && opts.paint === parts.paint ? 0.3 : 0.21; if (l > top) c.multiplyScalar(top / l); else c.multiplyScalar(0.8); if (up) c.lerp(new THREE.Color(0x6f7a82), 0.8); }
+      if (nm === 'Paint' && (def.design?.enemy || def.design?.pirate)) mt.color.lerp(new THREE.Color(0x555c61), 0.5); // hostile hulls: dirty dark steel with a hint of their colour
+      if (nm === 'Fixed' && def.design?.dark && def.design.sub) mt.color.setScalar(0.6);
+      if (mt.roughnessMap) { mt.aoMap = mt.roughnessMap; mt.aoMapIntensity = 0.7; mt.envMapIntensity = 1.4; }
       if (nm === 'Glass') { mt.emissive = new THREE.Color(0xffd9a0); mt.emissiveIntensity = 0; m.glass = mt; parts.windows = mt; } }
     o.material = mt; o.castShadow = nm !== 'Rail'; o.receiveShadow = true; });
-  const node = (n) => made.scene.getObjectByName(n);
-  parts.turrets = []; for (const [n, len, main] of [['main', 7.6, true], ['ciws1', 2.2, false], ['ciws2', 2.2, false]]) {
-    const T = node('Turret_' + n), G = node('Barrel_' + n); if (!T || !G) continue; const pivot = new THREE.Group(); pivot.position.copy(T.position); T.parent.add(pivot); G.position.sub(T.position); T.position.set(0, 0, 0); pivot.add(T, G); // yaw pivot > housing + elevating barrel
-    parts.turrets.push({ pivot, gun: G, bp: G, len, base: new THREE.Vector3(pivot.position.x * sx, (pivot.position.y + 1.4) * sy, pivot.position.z * sz), main, n: 1, detail: true });
-  }
-  const rad = node('Radar_spin'); if (rad) parts.rotors.push({ o: rad, s: 1.6 });
-  parts.propellers = ['Prop_L', 'Prop_R'].map(node).filter(Boolean);
-  parts.stacks = ref.stacks.map(([x, y, z]) => [x * sx, y * sy, z * sz]); parts.dk = ref.deck * sy; parts.pbr = { kind, sx, sy, sz, mast: ref.mast };
-  { // painted pennant number with a drop shadow, both bows
-    let h = 7; for (const ch of def.id) h = (h * 131 + ch.charCodeAt(0)) >>> 0; const c = document.createElement('canvas'); c.width = 256; c.height = 128; const g = c.getContext('2d'); g.font = 'bold 112px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; const t = String(10 + (h % 90)); g.fillStyle = '#15181b'; g.fillText(t, 133, 70); g.fillStyle = '#dfe3e6'; g.fillText(t, 126, 64);
-    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; const mat = new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false });
-    hi.updateMatrixWorld(true); const hull = node('Hull'), ray = new THREE.Raycaster(), a = new THREE.Vector3(), inv = new THREE.Matrix4().copy(hi.matrixWorld).invert();
-    for (const sd of [-1, 1]) { const geo = new THREE.PlaneGeometry(7, 3.4, 10, 4), P = geo.attributes.position; // draped on the plating by ray casting
-      for (let i = 0; i < P.count; i++) { a.set(sd * 14 * sx, (4.4 + P.getY(i)) * sy, (-36 - sd * P.getX(i)) * sz).applyMatrix4(hi.matrixWorld); ray.set(a, new THREE.Vector3(-sd, 0, 0).transformDirection(hi.matrixWorld)); const hit = ray.intersectObject(hull, true)[0]; const q = hit ? hit.point.applyMatrix4(inv) : new THREE.Vector3(0, 0, 0); P.setXYZ(i, q.x + sd * 0.05, q.y, q.z); }
-      geo.computeVertexNormals(); hi.add(new THREE.Mesh(geo, mat)); }
-  }
+  if (def.design?.ski) made.scene.traverse((o) => { // ski-jump carrier: curl the bow end of the flight deck upwards
+    if (!o.isMesh || !/^(Flight|Hull)/.test(o.name || '') && !/^(Flight|Hull)/.test(o.parent?.name || '')) return; const g = o.geometry = o.geometry.clone(); g.userData.shared = false; const P = g.attributes.position; for (let i = 0; i < P.count; i++) { const k = (-P.getZ(i) / rL - 0.34) / 0.15; if (k > 0 && P.getY(i) > 15) P.setY(i, P.getY(i) + 8 * k * k); } g.computeBoundingBox(); g.computeBoundingSphere(); });
+  parts.turrets = [];
+  for (const T of all(/^Turret_/)) { const id = T.name.slice(7), G = nodes['Barrel_' + id]; if (!G) continue; const pivot = new THREE.Group(); pivot.position.copy(T.position); T.parent.add(pivot); G.position.sub(T.position); T.position.set(0, 0, 0); pivot.add(T, G); // yaw pivot > housing + elevating barrel
+    const bb = new THREE.Box3(); G.traverse((o) => { if (o.isMesh) { o.geometry.computeBoundingBox(); bb.union(o.geometry.boundingBox); } }); const main = /^(main|gun|stealth)/.test(id);
+    parts.turrets.push({ pivot, gun: G, bp: G, len: -bb.min.z, base: new THREE.Vector3(pivot.position.x * sx, (pivot.position.y + G.position.y) * sy, pivot.position.z * sz), main, n: 1, detail: true }); }
+  parts.turrets.sort((a, b) => b.main - a.main);
+  parts.rotors = all(/^Radar_/).map((o) => ({ o, s: /big/.test(o.name) ? 0.8 : 1.6 })); parts.propellers = all(/^Prop_/);
+  const st = all(/^Stack_/); parts.stacks = R ? st.map(at) : [[0, 16.6 * sy, 9.1 * sz], [0, 15.8 * sy, 23.1 * sz]]; if (def.design?.nuclear) parts.stacks = [];
+  parts.dk = (nodes.Deck ? nodes.Deck.position.y : 6) * sy; const mast = nodes.Mast ? nodes.Mast.position : { x: 0, y: 23.9, z: -8.7 }; parts.pbr = { kind, sx, sy, sz, mast: [mast.y, mast.z, mast.x] }; if (nodes.Sail) parts.sailTop = nodes.Sail.position.y * sy;
+  const hull = nodes.Hull, D = def.design || {}; if (hull && !D.sub && !D.cargo && !D.tanker) { // pennant number, name and home port in paint on the plating
+    hi.updateMatrixWorld(true); let h = 7; for (const ch of def.id) h = (h * 31 + ch.charCodeAt(0)) >>> 0; const nv = navyOf(def), t = (nv ? nv.hull[def.cat] + ' ' : '') + (10 + (h % 80)), nh = Math.min(def.len * 0.028, parts.dk * 0.58);
+    const word = (txt, w, px, col = '#dfe3e6') => canvasTex(w, 128, (g) => { g.font = `bold ${px}px Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(12,14,16,.85)'; g.fillText(txt, w / 2 + 5, 70); g.fillStyle = col; g.fillText(txt, w / 2, 65); });
+    if (!D.pirate) drape(hi, hull, word(t, 384, 112, white ? '#8a1414' : '#dfe3e6'), nh * 3, nh, parts.dk * 0.66, -def.len * 0.29, def.beam);
+    if (nv) { const w = Math.min(def.beam * 0.62, def.len * 0.2), sign = (txt, y, k) => { const pl = new THREE.Mesh(new THREE.PlaneGeometry(w * k, w * k * 0.16), new THREE.MeshStandardMaterial({ map: word(txt, 800, 96), transparent: true, roughness: 0.6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })); pl.position.set(0, y, rL / 2 * sz + 0.12 * sz); hi.add(pl); };
+      sign(`${nv.pre} ${def.name.split(' ')[0].toUpperCase()}`, parts.dk * 0.64, 1); sign(nv.ports[h % nv.ports.length], parts.dk * 0.64 - w * 0.15, 0.62); }
+    if (white) { const cr = canvasTex(128, 128, (g) => { g.fillStyle = '#b81414'; g.fillRect(46, 8, 36, 112); g.fillRect(8, 46, 112, 36); }); for (const z of [0.12, -0.1, 0.34]) drape(hi, hull, cr, nh * 1.2, nh * 1.2, parts.dk * 0.6, def.len * z, def.beam); } }
   return { mixer: null };
 }
